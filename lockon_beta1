@@ -241,6 +241,20 @@ local function applyButtonStyle()
 		local stroke = b:FindFirstChildOfClass("UIStroke")
 		if stroke then stroke.Transparency = math.clamp(0.3 + t * 0.7, 0, 1) end
 	end
+
+	-- Faz o desenho do cadeado acompanhar a transparência configurada
+	-- para o botão LOCK, em vez de permanecer opaco.
+	local iconTransparency = math.clamp(t, 0, 1)
+	lockBody.BackgroundTransparency = iconTransparency
+	keyhole.TextTransparency = iconTransparency
+	local ringStroke = lockRing:FindFirstChildOfClass("UIStroke")
+	if ringStroke then
+		ringStroke.Transparency = math.clamp(0.3 + t * 0.7, 0, 1)
+	end
+	local shackleStroke = lockShackle:FindFirstChildOfClass("UIStroke")
+	if shackleStroke then
+		shackleStroke.Transparency = math.clamp(0.3 + t * 0.7, 0, 1)
+	end
 end
 applyButtonStyle()
 
