@@ -44,6 +44,7 @@ local Config = {
 	BtnSize = 84,
 	BtnTransp = 0.15,
 	PauseOnSkill = true,
+	Debug = false,
 }
 
 local function saveConfig()
@@ -379,6 +380,7 @@ end
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Destacar alvo", "Contorno verde no alvo", "Highlight", refreshUI)
 addToggle("Pausar na habilidade", "Pausa só ao acertar habilidades 1-4 (não o soco)", "PauseOnSkill")
+addToggle("Modo debug", "Mostra avisos de animação/acerto (calibração)", "Debug")
 addToggle("Team Check", "Ignorar jogadores do seu time", "TeamCheck")
 addToggle("Wall Check", "Ignorar alvos atrás de paredes", "WallCheck")
 addCycle("Parte do alvo", "Toque para alternar", "TargetPart", {"HumanoidRootPart", "Head"})
@@ -392,9 +394,17 @@ closeBtn.Activated:Connect(function() panel.Visible = false end)
 
 -- Detecção de habilidade (animação) + acerto no alvo
 local skillTracks, hitTracks = {}, {}
+local function dbg(msg)
+	if not Config.Debug then return end
+	local old = Config.NotifyEnabled
+	Config.NotifyEnabled = true
+	notify("DEBUG", msg, 2.5)
+	Config.NotifyEnabled = old
+end
 local skillWindowUntil = 0 -- só animações iniciadas logo após usar 1/2/3/4 contam como habilidade
-local function markSkillInput()
-	skillWindowUntil = os.clock() + 0.8
+local function markSkillInput(src)
+	skillWindowUntil = os.clock() + 1.2
+	dbg("Habilidade usada (" .. (src or "?") .. ")")
 end
 
 -- Teclas 1-4 (PC)
@@ -404,7 +414,7 @@ local skillKeys = {
 }
 UserInputService.InputBegan:Connect(function(input)
 	if UserInputService:GetFocusedTextBox() then return end
-	if skillKeys[input.KeyCode] then markSkillInput() end
+	if skillKeys[input.KeyCode] then markSkillInput("tecla") end
 end)
 
 -- Slots 1-4 da barra de habilidades (toque no celular): acha os textos "1".."4" na parte de baixo da tela
@@ -414,7 +424,7 @@ local function hookSlot(obj)
 	hookedSlots[obj] = true
 	obj.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			markSkillInput()
+			markSkillInput("slot " .. obj.Name)
 		end
 	end)
 end
@@ -448,32 +458,64 @@ local function updatePaused()
 	end
 end
 
+local currentAnimator = nil
+local seenTracks = setmetatable({}, {__mode = "k"})
+
+local function handleTrack(track)
+	if seenTracks[track] then return end
+	seenTracks[track] = true
+	local anim = track.Animation
+	local aname = anim and anim.Name or "?"
+	local aid = anim and tostring(anim.AnimationId):match("%d+") or "?"
+	local inWindow = os.clock() <= skillWindowUntil or next(skillTracks) ~= nil
+	local ignored = track.Looped or track.Priority == Enum.AnimationPriority.Core
+	dbg(string.format("Anim %s #%s %s len=%.2f %s", aname, aid:sub(-5), track.Priority.Name,
+		track.Length, ignored and "[loop/core]" or (inWindow and "[SKILL]" or "[M1/outro]")))
+	-- ignora loops/core e qualquer animação que NÃO veio de uma habilidade (ex.: soco M1)
+	if ignored or not inWindow then return end
+	skillTracks[track] = true
+	local function finish()
+		if not skillTracks[track] then return end
+		skillTracks[track] = nil
+		hitTracks[track] = nil
+		updatePaused()
+	end
+	track.Stopped:Once(finish)
+	track.Ended:Once(finish)
+end
+
 local function hookCharacter(char)
 	skillTracks, hitTracks = {}, {}
+	currentAnimator = nil
 	updatePaused()
 	task.spawn(function()
 		local hum = char:WaitForChild("Humanoid", 10)
 		local animator = hum and (hum:FindFirstChildOfClass("Animator") or hum:WaitForChild("Animator", 5))
 		-- se o jogo usa Tools para as habilidades, equipar a tool também conta como usar a habilidade
 		char.ChildAdded:Connect(function(c)
-			if c:IsA("Tool") then markSkillInput() end
+			if c:IsA("Tool") then markSkillInput("tool " .. c.Name) end
 		end)
 		if not animator then return end
-		animator.AnimationPlayed:Connect(function(track)
-			-- ignora loops/core e qualquer animação que NÃO veio de uma habilidade (ex.: soco M1)
-			if track.Looped or track.Priority == Enum.AnimationPriority.Core then return end
-			if not (os.clock() <= skillWindowUntil or next(skillTracks)) then return end
-			skillTracks[track] = true
-			local function finish()
-				skillTracks[track] = nil
-				hitTracks[track] = nil
-				updatePaused()
-			end
-			track.Stopped:Once(finish)
-			track.Ended:Once(finish)
-		end)
+		currentAnimator = animator
+		animator.AnimationPlayed:Connect(handleTrack)
 	end)
 end
+
+-- Polling: pega também animações que o evento AnimationPlayed não avisou (ex.: tocadas pelo servidor)
+RunService.Heartbeat:Connect(function()
+	if not currentAnimator then return end
+	for _, track in ipairs(currentAnimator:GetPlayingAnimationTracks()) do
+		handleTrack(track)
+	end
+	-- limpa trilhas que pararam sem disparar evento
+	for t in pairs(skillTracks) do
+		if not t.IsPlaying then
+			skillTracks[t] = nil
+			hitTracks[t] = nil
+			updatePaused()
+		end
+	end
+end)
 
 if player.Character then hookCharacter(player.Character) end
 player.CharacterAdded:Connect(hookCharacter)
@@ -491,9 +533,13 @@ local function checkHit()
 		lastTarget, lastHealth = target, hum.Health
 		return
 	end
+	if hum.Health < lastHealth and not next(skillTracks) then
+		dbg("Dano no alvo, mas sem habilidade ativa")
+	end
 	if hum.Health < lastHealth and next(skillTracks) then
 		-- acertou durante uma habilidade: pausa até as animações acabarem
 		for t in pairs(skillTracks) do hitTracks[t] = true end
+		dbg("ACERTO! pausando até a animação acabar")
 		updatePaused()
 	end
 	lastHealth = hum.Health
