@@ -45,6 +45,7 @@ local Config = {
 	BtnTransp = 0.15,
 	PauseOnSkill = true,
 	Debug = false,
+	PauseOnDash = true,
 }
 
 local function saveConfig()
@@ -125,6 +126,7 @@ end
 
 -- Lógica do lock-on
 local enabled, target = false, nil
+local dashPauseUntil = 0 -- pausa pelo salto/dash para trás
 local paused = false -- trava pausada enquanto a animação da habilidade que acertou toca
 local highlight = create("Highlight", {FillTransparency = 1, OutlineColor = ACCENT, OutlineTransparency = 0})
 pcall(function() highlight.Parent = gui end)
@@ -225,6 +227,7 @@ local function setEnabled(state)
 	else
 		enabled, target = false, nil
 		paused = false
+		dashPauseUntil = 0
 	end
 	refreshUI()
 end
@@ -379,7 +382,8 @@ end
 
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Destacar alvo", "Contorno verde no alvo", "Highlight", refreshUI)
-addToggle("Pausar na habilidade", "Pausa só ao acertar habilidades 1-4 (não o soco)", "PauseOnSkill")
+addToggle("Pausar na habilidade", "1º dano de 1-4 pausa; volta ao acabar/cair no chão", "PauseOnSkill")
+addToggle("Pausar no salto p/ trás", "Solta a trava durante o dash para trás", "PauseOnDash")
 addToggle("Modo debug", "Mostra avisos de animação/acerto (calibração)", "Debug")
 addToggle("Team Check", "Ignorar jogadores do seu time", "TeamCheck")
 addToggle("Wall Check", "Ignorar alvos atrás de paredes", "WallCheck")
@@ -404,11 +408,15 @@ end
 local skillWindowUntil = 0
 local skillArmedUntil = 0 -- acertos até aqui contam como da habilidade (projéteis/sem animação)
 local hitPauseUntil = 0 -- pausa por acertos em sequência (fim = sem dano por PauseTail s)
-local PAUSE_TAIL = 0.7
+local PAUSE_TAIL = 1.0 -- sem dano por esse tempo = ação acabou
+local MAX_PAUSE = 5 -- trava de segurança: nunca fica pausado mais que isso
+local skillPaused = false -- pausa causada por habilidade acertada
+local skillConsumed = false -- cada vez que você usa 1-4 vale uma pausa
 local ARMED_TIME = 2.5 -- só animações iniciadas logo após usar 1/2/3/4 contam como habilidade
 local function markSkillInput(src)
 	skillWindowUntil = os.clock() + 1.2
 	skillArmedUntil = os.clock() + ARMED_TIME
+	skillConsumed = false
 	dbg("Habilidade usada (" .. (src or "?") .. ")")
 end
 
@@ -456,7 +464,11 @@ task.spawn(function()
 end)
 
 local function updatePaused()
-	local p = next(hitTracks) ~= nil or os.clock() < hitPauseUntil
+	local now = os.clock()
+	local ps = next(hitTracks) ~= nil or now < hitPauseUntil
+	if skillPaused and not ps then skillConsumed = true end -- pausa da habilidade terminou
+	skillPaused = ps
+	local p = ps or now < dashPauseUntil
 	if p ~= paused then
 		paused = p
 		refreshUI()
@@ -526,10 +538,11 @@ if player.Character then hookCharacter(player.Character) end
 player.CharacterAdded:Connect(hookCharacter)
 
 local lastTarget, lastHealth = nil, nil
+local enemyWasAir, pauseStart = false, 0
 local function checkHit()
 	if not (enabled and target and Config.PauseOnSkill) then
 		lastTarget, lastHealth = nil, nil
-		hitPauseUntil = 0
+		hitPauseUntil, enemyWasAir = 0, false
 		if next(hitTracks) then hitTracks = {} end
 		updatePaused()
 		return
@@ -540,11 +553,14 @@ local function checkHit()
 		lastTarget, lastHealth = target, hum.Health
 		return
 	end
+	local now = os.clock()
 	if hum.Health < lastHealth then
-		local now = os.clock()
-		-- conta como acerto de habilidade: animação de skill tocando, janela após apertar 1-4, ou já em pausa (sequência de golpes)
-		if next(skillTracks) or now <= skillArmedUntil or paused then
-			if not paused then dbg("ACERTO! pausando até a habilidade acabar") end
+		-- primeiro dano depois de usar uma habilidade (1-4) liga a pausa; danos seguintes mantêm
+		if skillPaused or (not skillConsumed and (next(skillTracks) or now <= skillArmedUntil)) then
+			if not skillPaused then
+				pauseStart, enemyWasAir = now, false
+				dbg("ACERTO! pausando até a habilidade acabar")
+			end
 			for t in pairs(skillTracks) do hitTracks[t] = true end
 			hitPauseUntil = now + PAUSE_TAIL
 		else
@@ -552,7 +568,56 @@ local function checkHit()
 		end
 	end
 	lastHealth = hum.Health
+	if skillPaused then
+		-- inimigo foi pro ar e voltou ao chão: acabou
+		if hum.FloorMaterial == Enum.Material.Air then
+			enemyWasAir = true
+		elseif enemyWasAir then
+			dbg("Inimigo caiu no chão — voltando a travar")
+			hitPauseUntil = 0; hitTracks = {}
+		end
+		if now - pauseStart > MAX_PAUSE then
+			dbg("Tempo máximo da pausa")
+			hitPauseUntil = 0; hitTracks = {}
+		end
+	end
 	updatePaused() -- encerra a pausa quando a animação acaba e não há mais dano
+end
+
+-- Salto/dash para trás: pausa a trava enquanto você se afasta rápido do alvo
+local DASH_SPEED = 38 -- studs/s afastando do alvo (correr normal ~16)
+local MAX_DASH_PAUSE = 1.5
+local lastPos, lastT, dashing, dashStart, dashLocked = nil, nil, false, 0, false
+local function checkDash()
+	local now = os.clock()
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local tRoot = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+	if not (Config.PauseOnDash and myRoot and tRoot) then
+		lastPos, lastT, dashing, dashPauseUntil = nil, nil, false, 0
+		updatePaused()
+		return
+	end
+	local pos = myRoot.Position
+	if lastPos and lastT and now > lastT then
+		local away = Vector3.new(pos.X - tRoot.Position.X, 0, pos.Z - tRoot.Position.Z)
+		local move = Vector3.new(pos.X - lastPos.X, 0, pos.Z - lastPos.Z) / (now - lastT)
+		local speedAway = away.Magnitude > 0.1 and move:Dot(away.Unit) or 0
+		if speedAway > DASH_SPEED and not dashLocked then
+			if not dashing then
+				dashing, dashStart = true, now
+				dbg("Salto p/ trás detectado — pausando")
+			end
+			dashPauseUntil = now + 0.25
+			if now - dashStart > MAX_DASH_PAUSE then
+				dashPauseUntil, dashLocked = 0, true
+			end
+		else
+			if speedAway <= DASH_SPEED then dashLocked = false end
+			if dashing and now >= dashPauseUntil then dashing = false end
+		end
+	end
+	lastPos, lastT = pos, now
+	updatePaused()
 end
 
 -- Tecla Q (PC)
@@ -570,6 +635,7 @@ RunService:BindToRenderStep("LockOnCamera", Enum.RenderPriority.Camera.Value + 1
 		setEnabled(false)
 		return
 	end
+	checkDash()
 	checkHit()
 	if paused then return end
 	local part = target.Character[Config.TargetPart]
