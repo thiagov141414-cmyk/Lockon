@@ -41,6 +41,9 @@ local Config = {
 	TargetPart = "HumanoidRootPart",
 	Smooth = 0.3,
 	MaxDist = 120,
+	BtnSize = 84,
+	BtnTransp = 0.15,
+	LockMode = "Camera", -- "Camera" = câmera trava no alvo | "Body" = personagem vira pro alvo, câmera livre
 }
 
 local function saveConfig()
@@ -121,6 +124,15 @@ end
 
 -- Lógica do lock-on
 local enabled, target = false, nil
+
+-- Modo "Personagem": devolve a rotação automática do Roblox ao sair do modo
+local bodyActive = false
+local function restoreRotate()
+	if not bodyActive then return end
+	bodyActive = false
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.AutoRotate = true end
+end
 local highlight = create("Highlight", {FillTransparency = 1, OutlineColor = ACCENT, OutlineTransparency = 0})
 pcall(function() highlight.Parent = gui end)
 
@@ -172,6 +184,33 @@ local lockBtn = makeCircle("LOCK\nOFF", 84, UDim2.new(1, -110, 0.5, -90))
 local swapBtn = makeCircle("TROCAR", 64, UDim2.new(1, -100, 0.5, 15))
 swapBtn.TextSize = 12
 
+local swapFollow = {obj = swapBtn, dx = 10, dy = 105}
+
+local function applyButtonStyle()
+	local size = Config.BtnSize
+	local swapSize = math.floor(size * 0.76)
+	lockBtn.Size = UDim2.fromOffset(size, size)
+	swapBtn.Size = UDim2.fromOffset(swapSize, swapSize)
+	lockBtn.TextSize = math.max(8, math.floor(size * 0.18))
+	swapBtn.TextSize = math.max(8, math.floor(swapSize * 0.19))
+	-- mantém o botão TROCAR centralizado abaixo do LOCK
+	swapFollow.dx = (size - swapSize) / 2
+	swapFollow.dy = size + 21
+	swapBtn.Position = UDim2.new(
+		lockBtn.Position.X.Scale, lockBtn.Position.X.Offset + swapFollow.dx,
+		lockBtn.Position.Y.Scale, lockBtn.Position.Y.Offset + swapFollow.dy
+	)
+	-- transparência (fundo, texto e contorno)
+	local t = Config.BtnTransp
+	for _, b in ipairs({lockBtn, swapBtn}) do
+		b.BackgroundTransparency = t
+		b.TextTransparency = t * 0.6
+		local stroke = b:FindFirstChildOfClass("UIStroke")
+		if stroke then stroke.Transparency = math.clamp(0.3 + t * 0.7, 0, 1) end
+	end
+end
+applyButtonStyle()
+
 local gearBtn = create("ImageButton", {
 	Parent = gui, BackgroundColor3 = BG, BackgroundTransparency = 0.4,
 	Position = UDim2.new(0, 10, 1, -52), Size = UDim2.fromOffset(42, 42),
@@ -192,6 +231,7 @@ local function setEnabled(state)
 		if not enabled then notify("Lock-On", "Nenhum alvo no alcance", 2) end
 	else
 		enabled, target = false, nil
+		restoreRotate()
 	end
 	refreshUI()
 end
@@ -226,7 +266,7 @@ local function makeDraggable(frame, onTap, followers)
 	end)
 end
 
-makeDraggable(lockBtn, function() setEnabled(not enabled) end, {{obj = swapBtn, dx = 10, dy = 105}})
+makeDraggable(lockBtn, function() setEnabled(not enabled) end, {swapFollow})
 
 swapBtn.Activated:Connect(function()
 	if not enabled then return end
@@ -302,7 +342,7 @@ local function addToggle(name, desc, key, onChange)
 	end)
 end
 
-local function addStepper(name, desc, key, step, min, max, fmt)
+local function addStepper(name, desc, key, step, min, max, fmt, onChange)
 	local f = row(name, desc)
 	local function btn(text, x)
 		return create("TextButton", {
@@ -321,19 +361,20 @@ local function addStepper(name, desc, key, step, min, max, fmt)
 	local function change(d)
 		Config[key] = math.clamp(math.floor((Config[key] + d) / step + 0.5) * step, min, max)
 		paint(); saveConfig()
+		if onChange then onChange() end
 	end
 	minus.Activated:Connect(function() change(-step) end)
 	plus.Activated:Connect(function() change(step) end)
 end
 
-local function addCycle(name, desc, key, options, onChange)
+local function addCycle(name, desc, key, options, onChange, labels)
 	local f = row(name, desc)
 	local b = create("TextButton", {
 		Parent = f, Position = UDim2.new(1, -106, 0.5, -12), Size = UDim2.fromOffset(96, 24),
 		BackgroundColor3 = ACCENT, Font = Enum.Font.GothamBold, TextSize = 10,
 		TextColor3 = Color3.fromRGB(24, 25, 28), ZIndex = 5003,
 	}, {corner(6)})
-	local function paint() b.Text = Config[key] == "Head" and "Head" or "Torso" end
+	local function paint() b.Text = (labels and labels[Config[key]]) or (Config[key] == "Head" and "Head" or "Torso") end
 	paint()
 	b.Activated:Connect(function()
 		local i = table.find(options, Config[key]) or 1
@@ -347,9 +388,12 @@ addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Destacar alvo", "Contorno verde no alvo", "Highlight", refreshUI)
 addToggle("Team Check", "Ignorar jogadores do seu time", "TeamCheck")
 addToggle("Wall Check", "Ignorar alvos atrás de paredes", "WallCheck")
+addCycle("Tipo de lock", "Câmera trava / Personagem vira", "LockMode", {"Camera", "Body"}, restoreRotate, {Camera = "Câmera", Body = "Personagem"})
 addCycle("Parte do alvo", "Toque para alternar", "TargetPart", {"HumanoidRootPart", "Head"})
 addStepper("Suavidade", "Menor = mais suave", "Smooth", 0.05, 0.05, 1, "%.2f")
 addStepper("Distância", "Alcance máximo (studs)", "MaxDist", 20, 20, 500, "%d")
+addStepper("Tamanho dos botões", "Aumenta ou diminui LOCK/TROCAR", "BtnSize", 4, 48, 140, "%d", applyButtonStyle)
+addStepper("Transparência", "0 = sólido, 0.9 = quase invisível", "BtnTransp", 0.05, 0, 0.9, "%.2f", applyButtonStyle)
 
 gearBtn.Activated:Connect(function() panel.Visible = not panel.Visible end)
 closeBtn.Activated:Connect(function() panel.Visible = false end)
@@ -370,7 +414,24 @@ RunService:BindToRenderStep("LockOnCamera", Enum.RenderPriority.Camera.Value + 1
 		return
 	end
 	local part = target.Character[Config.TargetPart]
-	camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), Config.Smooth)
+	if Config.LockMode == "Body" then
+		-- personagem vira pro alvo (só no plano horizontal), câmera fica livre
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root and hum then
+			bodyActive = true
+			hum.AutoRotate = false
+			local pos = root.Position
+			local look = Vector3.new(part.Position.X, pos.Y, part.Position.Z)
+			if (look - pos).Magnitude > 0.1 then
+				root.CFrame = root.CFrame:Lerp(CFrame.lookAt(pos, look), Config.Smooth)
+			end
+		end
+	else
+		restoreRotate()
+		camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), Config.Smooth)
+	end
 end)
 
 notify("Lock-On", "✅ Carregado! Toque em LOCK para travar", 4)
