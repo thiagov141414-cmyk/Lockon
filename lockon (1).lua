@@ -43,6 +43,8 @@ local Config = {
 	MaxDist = 120,
 	BtnSize = 84,
 	BtnTransp = 0.15,
+	PauseOnSkill = true,
+	Debug = false,
 }
 
 local function saveConfig()
@@ -123,6 +125,7 @@ end
 
 -- Lógica do lock-on
 local enabled, target = false, nil
+local paused = false -- trava pausada enquanto a animação da habilidade que acertou toca
 local highlight = create("Highlight", {FillTransparency = 1, OutlineColor = ACCENT, OutlineTransparency = 0})
 pcall(function() highlight.Parent = gui end)
 
@@ -208,7 +211,7 @@ local gearBtn = create("ImageButton", {
 }, { corner(10) })
 
 local function refreshUI()
-	lockBtn.Text = enabled and "LOCK\nON" or "LOCK\nOFF"
+	lockBtn.Text = enabled and (paused and "LOCK\nPAUSA" or "LOCK\nON") or "LOCK\nOFF"
 	lockBtn.BackgroundColor3 = enabled and Color3.fromRGB(0, 120, 70) or BG
 	highlight.Adornee = (enabled and Config.Highlight and target) and target.Character or nil
 end
@@ -221,6 +224,7 @@ local function setEnabled(state)
 		if not enabled then notify("Lock-On", "Nenhum alvo no alcance", 2) end
 	else
 		enabled, target = false, nil
+		paused = false
 	end
 	refreshUI()
 end
@@ -375,6 +379,8 @@ end
 
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Destacar alvo", "Contorno verde no alvo", "Highlight", refreshUI)
+addToggle("Pausar na habilidade", "Pausa só ao acertar habilidades 1-4 (não o soco)", "PauseOnSkill")
+addToggle("Modo debug", "Mostra avisos de animação/acerto (calibração)", "Debug")
 addToggle("Team Check", "Ignorar jogadores do seu time", "TeamCheck")
 addToggle("Wall Check", "Ignorar alvos atrás de paredes", "WallCheck")
 addCycle("Parte do alvo", "Toque para alternar", "TargetPart", {"HumanoidRootPart", "Head"})
@@ -385,6 +391,169 @@ addStepper("Transparência", "0 = sólido, 0.9 = quase invisível", "BtnTransp",
 
 gearBtn.Activated:Connect(function() panel.Visible = not panel.Visible end)
 closeBtn.Activated:Connect(function() panel.Visible = false end)
+
+-- Detecção de habilidade (animação) + acerto no alvo
+local skillTracks, hitTracks = {}, {}
+local function dbg(msg)
+	if not Config.Debug then return end
+	local old = Config.NotifyEnabled
+	Config.NotifyEnabled = true
+	notify("DEBUG", msg, 2.5)
+	Config.NotifyEnabled = old
+end
+local skillWindowUntil = 0
+local skillArmedUntil = 0 -- acertos até aqui contam como da habilidade (projéteis/sem animação)
+local hitPauseUntil = 0 -- pausa por acertos em sequência (fim = sem dano por PauseTail s)
+local PAUSE_TAIL = 0.7
+local ARMED_TIME = 2.5 -- só animações iniciadas logo após usar 1/2/3/4 contam como habilidade
+local function markSkillInput(src)
+	skillWindowUntil = os.clock() + 1.2
+	skillArmedUntil = os.clock() + ARMED_TIME
+	dbg("Habilidade usada (" .. (src or "?") .. ")")
+end
+
+-- Teclas 1-4 (PC)
+local skillKeys = {
+	[Enum.KeyCode.One] = true, [Enum.KeyCode.Two] = true,
+	[Enum.KeyCode.Three] = true, [Enum.KeyCode.Four] = true,
+}
+UserInputService.InputBegan:Connect(function(input)
+	if UserInputService:GetFocusedTextBox() then return end
+	if skillKeys[input.KeyCode] then markSkillInput("tecla") end
+end)
+
+-- Slots 1-4 da barra de habilidades (toque no celular): acha os textos "1".."4" na parte de baixo da tela
+local hookedSlots = {}
+local function hookSlot(obj)
+	if hookedSlots[obj] or not obj:IsA("GuiObject") then return end
+	hookedSlots[obj] = true
+	obj.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			markSkillInput("slot " .. obj.Name)
+		end
+	end)
+end
+
+local function tryHookLabel(lbl)
+	if not (lbl:IsA("TextLabel") or lbl:IsA("TextButton")) then return end
+	if gui and lbl:IsDescendantOf(gui) then return end
+	if not lbl.Text:match("^%s*[1-4]%s*$") then return end
+	if lbl.AbsolutePosition.Y < camera.ViewportSize.Y * 0.5 then return end -- só a barra de baixo
+	local slot = lbl.Parent
+	hookSlot(lbl)
+	if slot and slot:IsA("GuiObject") then
+		hookSlot(slot)
+		for _, d in ipairs(slot:GetDescendants()) do hookSlot(d) end
+	end
+end
+
+task.spawn(function()
+	local pg = player:WaitForChild("PlayerGui")
+	for _, d in ipairs(pg:GetDescendants()) do tryHookLabel(d) end
+	pg.DescendantAdded:Connect(function(d)
+		task.defer(tryHookLabel, d)
+	end)
+end)
+
+local function updatePaused()
+	local p = next(hitTracks) ~= nil or os.clock() < hitPauseUntil
+	if p ~= paused then
+		paused = p
+		refreshUI()
+	end
+end
+
+local currentAnimator = nil
+local seenTracks = setmetatable({}, {__mode = "k"})
+
+local function handleTrack(track)
+	if seenTracks[track] then return end
+	seenTracks[track] = true
+	local anim = track.Animation
+	local aname = anim and anim.Name or "?"
+	local aid = anim and tostring(anim.AnimationId):match("%d+") or "?"
+	local inWindow = os.clock() <= skillWindowUntil or next(skillTracks) ~= nil
+	local ignored = track.Looped or track.Priority == Enum.AnimationPriority.Core
+	dbg(string.format("Anim %s #%s %s len=%.2f %s", aname, aid:sub(-5), track.Priority.Name,
+		track.Length, ignored and "[loop/core]" or (inWindow and "[SKILL]" or "[M1/outro]")))
+	-- ignora loops/core e qualquer animação que NÃO veio de uma habilidade (ex.: soco M1)
+	if ignored or not inWindow then return end
+	skillTracks[track] = true
+	local function finish()
+		if not skillTracks[track] then return end
+		skillTracks[track] = nil
+		hitTracks[track] = nil
+		updatePaused()
+	end
+	track.Stopped:Once(finish)
+	track.Ended:Once(finish)
+end
+
+local function hookCharacter(char)
+	skillTracks, hitTracks = {}, {}
+	currentAnimator = nil
+	updatePaused()
+	task.spawn(function()
+		local hum = char:WaitForChild("Humanoid", 10)
+		local animator = hum and (hum:FindFirstChildOfClass("Animator") or hum:WaitForChild("Animator", 5))
+		-- se o jogo usa Tools para as habilidades, equipar a tool também conta como usar a habilidade
+		char.ChildAdded:Connect(function(c)
+			if c:IsA("Tool") then markSkillInput("tool " .. c.Name) end
+		end)
+		if not animator then return end
+		currentAnimator = animator
+		animator.AnimationPlayed:Connect(handleTrack)
+	end)
+end
+
+-- Polling: pega também animações que o evento AnimationPlayed não avisou (ex.: tocadas pelo servidor)
+RunService.Heartbeat:Connect(function()
+	if not currentAnimator then return end
+	for _, track in ipairs(currentAnimator:GetPlayingAnimationTracks()) do
+		handleTrack(track)
+	end
+	-- limpa trilhas que pararam sem disparar evento
+	for t in pairs(skillTracks) do
+		if not t.IsPlaying then
+			skillTracks[t] = nil
+			hitTracks[t] = nil
+			updatePaused()
+		end
+	end
+end)
+
+if player.Character then hookCharacter(player.Character) end
+player.CharacterAdded:Connect(hookCharacter)
+
+local lastTarget, lastHealth = nil, nil
+local function checkHit()
+	if not (enabled and target and Config.PauseOnSkill) then
+		lastTarget, lastHealth = nil, nil
+		hitPauseUntil = 0
+		if next(hitTracks) then hitTracks = {} end
+		updatePaused()
+		return
+	end
+	local hum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if lastTarget ~= target then
+		lastTarget, lastHealth = target, hum.Health
+		return
+	end
+	if hum.Health < lastHealth then
+		local now = os.clock()
+		-- conta como acerto de habilidade: animação de skill tocando, janela após apertar 1-4, ou já em pausa (sequência de golpes)
+		if next(skillTracks) or now <= skillArmedUntil or paused then
+			if not paused then dbg("ACERTO! pausando até a habilidade acabar") end
+			for t in pairs(skillTracks) do hitTracks[t] = true end
+			hitPauseUntil = now + PAUSE_TAIL
+		else
+			dbg("Dano no alvo, mas sem habilidade ativa")
+		end
+	end
+	lastHealth = hum.Health
+	updatePaused() -- encerra a pausa quando a animação acaba e não há mais dano
+end
 
 -- Tecla Q (PC)
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -401,6 +570,8 @@ RunService:BindToRenderStep("LockOnCamera", Enum.RenderPriority.Camera.Value + 1
 		setEnabled(false)
 		return
 	end
+	checkHit()
+	if paused then return end
 	local part = target.Character[Config.TargetPart]
 	camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), Config.Smooth)
 end)
