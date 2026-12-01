@@ -379,7 +379,7 @@ end
 
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Destacar alvo", "Contorno verde no alvo", "Highlight", refreshUI)
-addToggle("Pausar na habilidade", "Pausa só ao acertar habilidades 1-4 (não o soco)", "PauseOnSkill")
+addToggle("Pausar na habilidade", "1º dano de 1-4 pausa; volta ao acabar/cair no chão", "PauseOnSkill")
 addToggle("Modo debug", "Mostra avisos de animação/acerto (calibração)", "Debug")
 addToggle("Team Check", "Ignorar jogadores do seu time", "TeamCheck")
 addToggle("Wall Check", "Ignorar alvos atrás de paredes", "WallCheck")
@@ -401,9 +401,17 @@ local function dbg(msg)
 	notify("DEBUG", msg, 2.5)
 	Config.NotifyEnabled = old
 end
-local skillWindowUntil = 0 -- só animações iniciadas logo após usar 1/2/3/4 contam como habilidade
+local skillWindowUntil = 0
+local skillArmedUntil = 0 -- acertos até aqui contam como da habilidade (projéteis/sem animação)
+local hitPauseUntil = 0 -- pausa por acertos em sequência (fim = sem dano por PauseTail s)
+local PAUSE_TAIL = 1.0 -- sem dano por esse tempo = ação acabou
+local MAX_PAUSE = 5 -- trava de segurança: nunca fica pausado mais que isso
+local skillConsumed = false -- cada vez que você usa 1-4 vale uma pausa
+local ARMED_TIME = 2.5 -- só animações iniciadas logo após usar 1/2/3/4 contam como habilidade
 local function markSkillInput(src)
 	skillWindowUntil = os.clock() + 1.2
+	skillArmedUntil = os.clock() + ARMED_TIME
+	skillConsumed = false
 	dbg("Habilidade usada (" .. (src or "?") .. ")")
 end
 
@@ -451,9 +459,10 @@ task.spawn(function()
 end)
 
 local function updatePaused()
-	local p = next(hitTracks) ~= nil
+	local p = next(hitTracks) ~= nil or os.clock() < hitPauseUntil
 	if p ~= paused then
 		paused = p
+		if not p then skillConsumed = true end -- pausa terminou: só pausa de novo na próxima habilidade
 		refreshUI()
 	end
 end
@@ -521,10 +530,13 @@ if player.Character then hookCharacter(player.Character) end
 player.CharacterAdded:Connect(hookCharacter)
 
 local lastTarget, lastHealth = nil, nil
+local enemyWasAir, pauseStart = false, 0
 local function checkHit()
 	if not (enabled and target and Config.PauseOnSkill) then
 		lastTarget, lastHealth = nil, nil
-		if next(hitTracks) then hitTracks = {}; updatePaused() end
+		hitPauseUntil, enemyWasAir = 0, false
+		if next(hitTracks) then hitTracks = {} end
+		updatePaused()
 		return
 	end
 	local hum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
@@ -533,16 +545,35 @@ local function checkHit()
 		lastTarget, lastHealth = target, hum.Health
 		return
 	end
-	if hum.Health < lastHealth and not next(skillTracks) then
-		dbg("Dano no alvo, mas sem habilidade ativa")
-	end
-	if hum.Health < lastHealth and next(skillTracks) then
-		-- acertou durante uma habilidade: pausa até as animações acabarem
-		for t in pairs(skillTracks) do hitTracks[t] = true end
-		dbg("ACERTO! pausando até a animação acabar")
-		updatePaused()
+	local now = os.clock()
+	if hum.Health < lastHealth then
+		-- primeiro dano depois de usar uma habilidade (1-4) liga a pausa; danos seguintes mantêm
+		if paused or (not skillConsumed and (next(skillTracks) or now <= skillArmedUntil)) then
+			if not paused then
+				pauseStart, enemyWasAir = now, false
+				dbg("ACERTO! pausando até a habilidade acabar")
+			end
+			for t in pairs(skillTracks) do hitTracks[t] = true end
+			hitPauseUntil = now + PAUSE_TAIL
+		else
+			dbg("Dano no alvo, mas sem habilidade ativa")
+		end
 	end
 	lastHealth = hum.Health
+	if paused then
+		-- inimigo foi pro ar e voltou ao chão: acabou
+		if hum.FloorMaterial == Enum.Material.Air then
+			enemyWasAir = true
+		elseif enemyWasAir then
+			dbg("Inimigo caiu no chão — voltando a travar")
+			hitPauseUntil = 0; hitTracks = {}
+		end
+		if now - pauseStart > MAX_PAUSE then
+			dbg("Tempo máximo da pausa")
+			hitPauseUntil = 0; hitTracks = {}
+		end
+	end
+	updatePaused() -- encerra a pausa quando a animação acaba e não há mais dano
 end
 
 -- Tecla Q (PC)
