@@ -41,11 +41,6 @@ local Config = {
 	TargetPart = "HumanoidRootPart",
 	Smooth = 0.3,
 	MaxDist = 120,
-	BtnSize = 84,
-	BtnTransp = 0.15,
-	PauseOnSkill = true,
-	Debug = false,
-	PauseOnDash = true,
 }
 
 local function saveConfig()
@@ -126,8 +121,6 @@ end
 
 -- Lógica do lock-on
 local enabled, target = false, nil
-local dashPauseUntil = 0 -- pausa pelo salto/dash para trás
-local paused = false -- trava pausada enquanto a animação da habilidade que acertou toca
 local highlight = create("Highlight", {FillTransparency = 1, OutlineColor = ACCENT, OutlineTransparency = 0})
 pcall(function() highlight.Parent = gui end)
 
@@ -179,33 +172,6 @@ local lockBtn = makeCircle("LOCK\nOFF", 84, UDim2.new(1, -110, 0.5, -90))
 local swapBtn = makeCircle("TROCAR", 64, UDim2.new(1, -100, 0.5, 15))
 swapBtn.TextSize = 12
 
-local swapFollow = {obj = swapBtn, dx = 10, dy = 105}
-
-local function applyButtonStyle()
-	local size = Config.BtnSize
-	local swapSize = math.floor(size * 0.76)
-	lockBtn.Size = UDim2.fromOffset(size, size)
-	swapBtn.Size = UDim2.fromOffset(swapSize, swapSize)
-	lockBtn.TextSize = math.max(8, math.floor(size * 0.18))
-	swapBtn.TextSize = math.max(8, math.floor(swapSize * 0.19))
-	-- mantém o botão TROCAR centralizado abaixo do LOCK
-	swapFollow.dx = (size - swapSize) / 2
-	swapFollow.dy = size + 21
-	swapBtn.Position = UDim2.new(
-		lockBtn.Position.X.Scale, lockBtn.Position.X.Offset + swapFollow.dx,
-		lockBtn.Position.Y.Scale, lockBtn.Position.Y.Offset + swapFollow.dy
-	)
-	-- transparência (fundo, texto e contorno)
-	local t = Config.BtnTransp
-	for _, b in ipairs({lockBtn, swapBtn}) do
-		b.BackgroundTransparency = t
-		b.TextTransparency = t * 0.6
-		local stroke = b:FindFirstChildOfClass("UIStroke")
-		if stroke then stroke.Transparency = math.clamp(0.3 + t * 0.7, 0, 1) end
-	end
-end
-applyButtonStyle()
-
 local gearBtn = create("ImageButton", {
 	Parent = gui, BackgroundColor3 = BG, BackgroundTransparency = 0.4,
 	Position = UDim2.new(0, 10, 1, -52), Size = UDim2.fromOffset(42, 42),
@@ -213,7 +179,7 @@ local gearBtn = create("ImageButton", {
 }, { corner(10) })
 
 local function refreshUI()
-	lockBtn.Text = enabled and (paused and "LOCK\nPAUSA" or "LOCK\nON") or "LOCK\nOFF"
+	lockBtn.Text = enabled and "LOCK\nON" or "LOCK\nOFF"
 	lockBtn.BackgroundColor3 = enabled and Color3.fromRGB(0, 120, 70) or BG
 	highlight.Adornee = (enabled and Config.Highlight and target) and target.Character or nil
 end
@@ -226,8 +192,6 @@ local function setEnabled(state)
 		if not enabled then notify("Lock-On", "Nenhum alvo no alcance", 2) end
 	else
 		enabled, target = false, nil
-		paused = false
-		dashPauseUntil = 0
 	end
 	refreshUI()
 end
@@ -262,7 +226,7 @@ local function makeDraggable(frame, onTap, followers)
 	end)
 end
 
-makeDraggable(lockBtn, function() setEnabled(not enabled) end, {swapFollow})
+makeDraggable(lockBtn, function() setEnabled(not enabled) end, {{obj = swapBtn, dx = 10, dy = 105}})
 
 swapBtn.Activated:Connect(function()
 	if not enabled then return end
@@ -338,7 +302,7 @@ local function addToggle(name, desc, key, onChange)
 	end)
 end
 
-local function addStepper(name, desc, key, step, min, max, fmt, onChange)
+local function addStepper(name, desc, key, step, min, max, fmt)
 	local f = row(name, desc)
 	local function btn(text, x)
 		return create("TextButton", {
@@ -357,7 +321,6 @@ local function addStepper(name, desc, key, step, min, max, fmt, onChange)
 	local function change(d)
 		Config[key] = math.clamp(math.floor((Config[key] + d) / step + 0.5) * step, min, max)
 		paint(); saveConfig()
-		if onChange then onChange() end
 	end
 	minus.Activated:Connect(function() change(-step) end)
 	plus.Activated:Connect(function() change(step) end)
@@ -382,269 +345,14 @@ end
 
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Destacar alvo", "Contorno verde no alvo", "Highlight", refreshUI)
-addToggle("Pausar na habilidade", "1º dano de 1-4 pausa; volta ao acabar/cair no chão", "PauseOnSkill")
-addToggle("Pausar no salto p/ trás", "Solta a trava durante o dash para trás", "PauseOnDash")
-addToggle("Modo debug", "Mostra avisos de animação/acerto (calibração)", "Debug")
 addToggle("Team Check", "Ignorar jogadores do seu time", "TeamCheck")
 addToggle("Wall Check", "Ignorar alvos atrás de paredes", "WallCheck")
 addCycle("Parte do alvo", "Toque para alternar", "TargetPart", {"HumanoidRootPart", "Head"})
 addStepper("Suavidade", "Menor = mais suave", "Smooth", 0.05, 0.05, 1, "%.2f")
 addStepper("Distância", "Alcance máximo (studs)", "MaxDist", 20, 20, 500, "%d")
-addStepper("Tamanho dos botões", "Aumenta ou diminui LOCK/TROCAR", "BtnSize", 4, 48, 140, "%d", applyButtonStyle)
-addStepper("Transparência", "0 = sólido, 0.9 = quase invisível", "BtnTransp", 0.05, 0, 0.9, "%.2f", applyButtonStyle)
 
 gearBtn.Activated:Connect(function() panel.Visible = not panel.Visible end)
 closeBtn.Activated:Connect(function() panel.Visible = false end)
-
--- Detecção de habilidade (animação) + acerto no alvo
-local skillTracks, hitTracks = {}, {}
-local function dbg(msg)
-	if not Config.Debug then return end
-	local old = Config.NotifyEnabled
-	Config.NotifyEnabled = true
-	notify("DEBUG", msg, 2.5)
-	Config.NotifyEnabled = old
-end
-local skillWindowUntil = 0
-local skillArmedUntil = 0 -- acertos até aqui contam como da habilidade (projéteis/sem animação)
-local hitPauseUntil = 0 -- pausa por acertos em sequência (fim = sem dano por PauseTail s)
-local PAUSE_TAIL = 1.0 -- sem dano por esse tempo = ação acabou
-local MAX_PAUSE = 5 -- trava de segurança: nunca fica pausado mais que isso
-local skillPaused = false -- pausa causada por habilidade acertada
-local lastSkillSlot = nil -- qual slot (1-4) foi usado por último
-local SKILL2_ARMED = 5 -- habilidade 2 (contra-ataque): espera mais tempo pelo acerto
-local SKILL2_TAIL = 1.0 -- habilidade 2: pausa até 1 s depois do acerto
-local skillConsumed = false -- cada vez que você usa 1-4 vale uma pausa
-local ARMED_TIME = 2.5 -- só animações iniciadas logo após usar 1/2/3/4 contam como habilidade
-local function markSkillInput(src, slot)
-	lastSkillSlot = slot
-	skillWindowUntil = os.clock() + 1.2
-	skillArmedUntil = os.clock() + (slot == 2 and SKILL2_ARMED or ARMED_TIME)
-	skillConsumed = false
-	dbg("Habilidade " .. tostring(slot or "?") .. " usada (" .. (src or "?") .. ")")
-end
-
--- Teclas 1-4 (PC)
-local skillKeys = {
-	[Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2,
-	[Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4,
-}
-UserInputService.InputBegan:Connect(function(input)
-	if UserInputService:GetFocusedTextBox() then return end
-	if skillKeys[input.KeyCode] then markSkillInput("tecla", skillKeys[input.KeyCode]) end
-end)
-
--- Slots 1-4 da barra de habilidades (toque no celular): acha os textos "1".."4" na parte de baixo da tela
-local hookedSlots = {}
-local function hookSlot(obj, digit)
-	if hookedSlots[obj] or not obj:IsA("GuiObject") then return end
-	hookedSlots[obj] = digit
-	obj.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			markSkillInput("slot " .. obj.Name, digit)
-		end
-	end)
-end
-
-local function isDigitLabel(o)
-	return (o:IsA("TextLabel") or o:IsA("TextButton")) and o.Text:match("^%s*[1-4]%s*$") ~= nil
-end
-local function countDigits(root)
-	local n = 0
-	for _, d in ipairs(root:GetDescendants()) do
-		if isDigitLabel(d) then n += 1 end
-	end
-	return n
-end
-
-local function tryHookLabel(lbl)
-	if not isDigitLabel(lbl) then return end
-	if gui and lbl:IsDescendantOf(gui) then return end
-	if lbl.AbsolutePosition.Y < camera.ViewportSize.Y * 0.5 then return end -- só a barra de baixo
-	local digit = tonumber(lbl.Text:match("[1-4]"))
-	-- sobe até o maior container que ainda contém só este número (o slot inteiro)
-	local container = lbl.Parent
-	for _ = 1, 3 do
-		local up = container and container.Parent
-		if up and up:IsA("GuiObject") and countDigits(up) == 1 then container = up else break end
-	end
-	hookSlot(lbl, digit)
-	if container and container:IsA("GuiObject") then
-		hookSlot(container, digit)
-		for _, d in ipairs(container:GetDescendants()) do hookSlot(d, digit) end
-	end
-end
-
-task.spawn(function()
-	local pg = player:WaitForChild("PlayerGui")
-	for _, d in ipairs(pg:GetDescendants()) do tryHookLabel(d) end
-	pg.DescendantAdded:Connect(function(d)
-		task.defer(tryHookLabel, d)
-	end)
-end)
-
-local function updatePaused()
-	local now = os.clock()
-	local ps = next(hitTracks) ~= nil or now < hitPauseUntil
-	if skillPaused and not ps then skillConsumed = true end -- pausa da habilidade terminou
-	skillPaused = ps
-	local p = ps or now < dashPauseUntil
-	if p ~= paused then
-		paused = p
-		refreshUI()
-	end
-end
-
-local currentAnimator = nil
-local seenTracks = setmetatable({}, {__mode = "k"})
-
-local function handleTrack(track)
-	if seenTracks[track] then return end
-	seenTracks[track] = true
-	local anim = track.Animation
-	local aname = anim and anim.Name or "?"
-	local aid = anim and tostring(anim.AnimationId):match("%d+") or "?"
-	local inWindow = os.clock() <= skillWindowUntil or next(skillTracks) ~= nil
-	local ignored = track.Looped or track.Priority == Enum.AnimationPriority.Core
-	dbg(string.format("Anim %s #%s %s len=%.2f %s", aname, aid:sub(-5), track.Priority.Name,
-		track.Length, ignored and "[loop/core]" or (inWindow and "[SKILL]" or "[M1/outro]")))
-	-- ignora loops/core e qualquer animação que NÃO veio de uma habilidade (ex.: soco M1)
-	if ignored or not inWindow then return end
-	skillTracks[track] = true
-	local function finish()
-		if not skillTracks[track] then return end
-		skillTracks[track] = nil
-		hitTracks[track] = nil
-		updatePaused()
-	end
-	track.Stopped:Once(finish)
-	track.Ended:Once(finish)
-end
-
-local function hookCharacter(char)
-	skillTracks, hitTracks = {}, {}
-	currentAnimator = nil
-	updatePaused()
-	task.spawn(function()
-		local hum = char:WaitForChild("Humanoid", 10)
-		local animator = hum and (hum:FindFirstChildOfClass("Animator") or hum:WaitForChild("Animator", 5))
-		-- se o jogo usa Tools para as habilidades, equipar a tool também conta como usar a habilidade
-		char.ChildAdded:Connect(function(c)
-			if c:IsA("Tool") then markSkillInput("tool " .. c.Name) end
-		end)
-		if not animator then return end
-		currentAnimator = animator
-		animator.AnimationPlayed:Connect(handleTrack)
-	end)
-end
-
--- Polling: pega também animações que o evento AnimationPlayed não avisou (ex.: tocadas pelo servidor)
-RunService.Heartbeat:Connect(function()
-	if not currentAnimator then return end
-	for _, track in ipairs(currentAnimator:GetPlayingAnimationTracks()) do
-		handleTrack(track)
-	end
-	-- limpa trilhas que pararam sem disparar evento
-	for t in pairs(skillTracks) do
-		if not t.IsPlaying then
-			skillTracks[t] = nil
-			hitTracks[t] = nil
-			updatePaused()
-		end
-	end
-end)
-
-if player.Character then hookCharacter(player.Character) end
-player.CharacterAdded:Connect(hookCharacter)
-
-local lastTarget, lastHealth = nil, nil
-local enemyWasAir, pauseStart, pauseSlot = false, 0, nil
-local function checkHit()
-	if not (enabled and target and Config.PauseOnSkill) then
-		lastTarget, lastHealth = nil, nil
-		hitPauseUntil, enemyWasAir = 0, false
-		if next(hitTracks) then hitTracks = {} end
-		updatePaused()
-		return
-	end
-	local hum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
-	if not hum then return end
-	if lastTarget ~= target then
-		lastTarget, lastHealth = target, hum.Health
-		return
-	end
-	local now = os.clock()
-	if hum.Health < lastHealth then
-		-- primeiro dano depois de usar uma habilidade (1-4) liga a pausa; danos seguintes mantêm
-		if skillPaused or (not skillConsumed and (next(skillTracks) or now <= skillArmedUntil)) then
-			if not skillPaused then
-				pauseStart, enemyWasAir, pauseSlot = now, false, lastSkillSlot
-				dbg(pauseSlot == 2 and "ACERTO (hab. 2)! pausa até 1s depois" or "ACERTO! pausando até a habilidade acabar")
-			end
-			if pauseSlot == 2 then
-				hitPauseUntil = now + SKILL2_TAIL -- só o tempo: acerto + 1 s
-			else
-				for t in pairs(skillTracks) do hitTracks[t] = true end
-				hitPauseUntil = now + PAUSE_TAIL
-			end
-		else
-			dbg("Dano no alvo, mas sem habilidade ativa")
-		end
-	end
-	lastHealth = hum.Health
-	if skillPaused then
-		-- inimigo foi pro ar e voltou ao chão: acabou
-		if pauseSlot == 2 then
-			-- habilidade 2: nada de queda/animação, só o acerto + 1 s
-		elseif hum.FloorMaterial == Enum.Material.Air then
-			enemyWasAir = true
-		elseif enemyWasAir then
-			dbg("Inimigo caiu no chão — voltando a travar")
-			hitPauseUntil = 0; hitTracks = {}
-		end
-		if now - pauseStart > MAX_PAUSE then
-			dbg("Tempo máximo da pausa")
-			hitPauseUntil = 0; hitTracks = {}
-		end
-	end
-	updatePaused() -- encerra a pausa quando a animação acaba e não há mais dano
-end
-
--- Salto/dash para trás: pausa a trava enquanto você se afasta rápido do alvo
-local DASH_SPEED = 38 -- studs/s afastando do alvo (correr normal ~16)
-local MAX_DASH_PAUSE = 1.5
-local lastPos, lastT, dashing, dashStart, dashLocked = nil, nil, false, 0, false
-local function checkDash()
-	local now = os.clock()
-	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	local tRoot = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
-	if not (Config.PauseOnDash and myRoot and tRoot) then
-		lastPos, lastT, dashing, dashPauseUntil = nil, nil, false, 0
-		updatePaused()
-		return
-	end
-	local pos = myRoot.Position
-	if lastPos and lastT and now > lastT then
-		local away = Vector3.new(pos.X - tRoot.Position.X, 0, pos.Z - tRoot.Position.Z)
-		local move = Vector3.new(pos.X - lastPos.X, 0, pos.Z - lastPos.Z) / (now - lastT)
-		local speedAway = away.Magnitude > 0.1 and move:Dot(away.Unit) or 0
-		if speedAway > DASH_SPEED and not dashLocked then
-			if not dashing then
-				dashing, dashStart = true, now
-				dbg("Salto p/ trás detectado — pausando")
-			end
-			dashPauseUntil = now + 0.25
-			if now - dashStart > MAX_DASH_PAUSE then
-				dashPauseUntil, dashLocked = 0, true
-			end
-		else
-			if speedAway <= DASH_SPEED then dashLocked = false end
-			if dashing and now >= dashPauseUntil then dashing = false end
-		end
-	end
-	lastPos, lastT = pos, now
-	updatePaused()
-end
 
 -- Tecla Q (PC)
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -661,9 +369,6 @@ RunService:BindToRenderStep("LockOnCamera", Enum.RenderPriority.Camera.Value + 1
 		setEnabled(false)
 		return
 	end
-	checkDash()
-	checkHit()
-	if paused then return end
 	local part = target.Character[Config.TargetPart]
 	camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), Config.Smooth)
 end)
