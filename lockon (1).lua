@@ -43,6 +43,7 @@ local Config = {
 	MaxDist = 120,
 	BtnSize = 84,
 	BtnTransp = 0.15,
+	LockMode = "Camera", -- "Camera" = câmera trava no alvo | "Body" = personagem vira pro alvo, câmera livre
 }
 
 local function saveConfig()
@@ -123,6 +124,15 @@ end
 
 -- Lógica do lock-on
 local enabled, target = false, nil
+
+-- Modo "Personagem": devolve a rotação automática do Roblox ao sair do modo
+local bodyActive = false
+local function restoreRotate()
+	if not bodyActive then return end
+	bodyActive = false
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.AutoRotate = true end
+end
 local highlight = create("Highlight", {FillTransparency = 1, OutlineColor = ACCENT, OutlineTransparency = 0})
 pcall(function() highlight.Parent = gui end)
 
@@ -221,6 +231,7 @@ local function setEnabled(state)
 		if not enabled then notify("Lock-On", "Nenhum alvo no alcance", 2) end
 	else
 		enabled, target = false, nil
+		restoreRotate()
 	end
 	refreshUI()
 end
@@ -356,14 +367,14 @@ local function addStepper(name, desc, key, step, min, max, fmt, onChange)
 	plus.Activated:Connect(function() change(step) end)
 end
 
-local function addCycle(name, desc, key, options, onChange)
+local function addCycle(name, desc, key, options, onChange, labels)
 	local f = row(name, desc)
 	local b = create("TextButton", {
 		Parent = f, Position = UDim2.new(1, -106, 0.5, -12), Size = UDim2.fromOffset(96, 24),
 		BackgroundColor3 = ACCENT, Font = Enum.Font.GothamBold, TextSize = 10,
 		TextColor3 = Color3.fromRGB(24, 25, 28), ZIndex = 5003,
 	}, {corner(6)})
-	local function paint() b.Text = Config[key] == "Head" and "Head" or "Torso" end
+	local function paint() b.Text = (labels and labels[Config[key]]) or (Config[key] == "Head" and "Head" or "Torso") end
 	paint()
 	b.Activated:Connect(function()
 		local i = table.find(options, Config[key]) or 1
@@ -377,6 +388,7 @@ addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Destacar alvo", "Contorno verde no alvo", "Highlight", refreshUI)
 addToggle("Team Check", "Ignorar jogadores do seu time", "TeamCheck")
 addToggle("Wall Check", "Ignorar alvos atrás de paredes", "WallCheck")
+addCycle("Tipo de lock", "Câmera trava / Personagem vira", "LockMode", {"Camera", "Body"}, restoreRotate, {Camera = "Câmera", Body = "Personagem"})
 addCycle("Parte do alvo", "Toque para alternar", "TargetPart", {"HumanoidRootPart", "Head"})
 addStepper("Suavidade", "Menor = mais suave", "Smooth", 0.05, 0.05, 1, "%.2f")
 addStepper("Distância", "Alcance máximo (studs)", "MaxDist", 20, 20, 500, "%d")
@@ -402,7 +414,35 @@ RunService:BindToRenderStep("LockOnCamera", Enum.RenderPriority.Camera.Value + 1
 		return
 	end
 	local part = target.Character[Config.TargetPart]
-	camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), Config.Smooth)
+	if Config.LockMode == "Body" then
+		-- personagem vira pro alvo (só no plano horizontal), câmera fica livre
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root and hum then
+			local st = hum:GetState()
+			-- caído / ragdoll / levantando / deitado: não mexe no corpo (evita andar deitado)
+			local down = hum.PlatformStand or hum.Sit
+				or st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Ragdoll
+				or st == Enum.HumanoidStateType.Physics or st == Enum.HumanoidStateType.GettingUp
+				or st == Enum.HumanoidStateType.Dead
+				or root.CFrame.UpVector.Y < 0.85
+			if down then
+				restoreRotate() -- devolve o controle normal do Roblox enquanto estiver no chão
+			else
+				bodyActive = true
+				hum.AutoRotate = false
+				local pos = root.Position
+				local look = Vector3.new(part.Position.X, pos.Y, part.Position.Z)
+				if (look - pos).Magnitude > 0.1 then
+					root.CFrame = root.CFrame:Lerp(CFrame.lookAt(pos, look), Config.Smooth)
+				end
+			end
+		end
+	else
+		restoreRotate()
+		camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), Config.Smooth)
+	end
 end)
 
 notify("Lock-On", "✅ Carregado! Toque em LOCK para travar", 4)
