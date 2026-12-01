@@ -264,7 +264,7 @@ pcall(function() iconGui.Parent = gui end)
 local function refreshUI()
     lockBtn.Text = enabled and "Lock on" or "Lock off"
     lockBtn.TextColor3 = enabled and ACCENT or Color3.new(1, 1, 1)
-    lockBtn.BackgroundTransparency = 0.15
+    -- Mantém a transparência configurada em applyButtonStyle().
     highlight.Adornee = (enabled and Config.Highlight and target) and target.Character or nil
     local iconPart = (enabled and Config.TargetIcon and target and target.Character)
         and target.Character:FindFirstChild("HumanoidRootPart") or nil
