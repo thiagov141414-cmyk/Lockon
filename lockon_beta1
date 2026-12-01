@@ -183,7 +183,7 @@ local notifyHolder = create("Frame", {
 	Parent = gui, BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12),
 	Size = UDim2.fromOffset(260, 200), ZIndex = 9000,
-}, { create("UIListLayout", {Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center}) })
+}, { create("UIListLayout", {Padding = UDim.new(0, 4), HorizontalAlignment = Enum.HorizontalAlignment.Center}) })
 
 local function notify(title, content, duration)
 	if not Config.NotifyEnabled then return end
@@ -441,13 +441,13 @@ end)
 local panel = create("Frame", {
 	Parent = gui, Visible = false, BackgroundColor3 = BG,
 	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(300, 370), ZIndex = 5000,
+	Size = UDim2.fromOffset(270, 330), ZIndex = 5000,
 }, { corner(12), create("UIStroke", {Color = ACCENT, Thickness = 1.5, Transparency = 0.5}) })
 
 create("TextLabel", {
-	Parent = panel, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 36),
-	Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = Color3.new(1, 1, 1),
-	Text = "LOCK-ON | SETTINGS", ZIndex = 5001,
+	Parent = panel, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34),
+	Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.new(1, 1, 1),
+	Text = "LOCK-ON  /  CONFIG", ZIndex = 5001, Active = true,
 })
 
 local closeBtn = create("TextButton", {
@@ -455,13 +455,35 @@ local closeBtn = create("TextButton", {
 	Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), Text = "×", ZIndex = 5001,
 })
 
+-- O painel pode ser reposicionado arrastando a barra superior (toque ou mouse).
+do
+	local dragging, dragStart, panelStart
+	local function move(input)
+		local delta = input.Position - dragStart
+		panel.Position = UDim2.new(panelStart.X.Scale, panelStart.X.Offset + delta.X, panelStart.Y.Scale, panelStart.Y.Offset + delta.Y)
+	end
+	local function beginDrag(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart, panelStart = input.Position, panel.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then dragging = false end
+			end)
+		end
+	end
+	panel:FindFirstChildWhichIsA("TextLabel").InputBegan:Connect(beginDrag)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then move(input) end
+	end)
+end
+
 local function makeOptionList()
 	return create("ScrollingFrame", {
 		Parent = panel, Visible = false, BackgroundTransparency = 1, BorderSizePixel = 0,
-		Position = UDim2.new(0, 8, 0, 76), Size = UDim2.new(1, -16, 1, -84),
+		Position = UDim2.new(0, 8, 0, 68), Size = UDim2.new(1, -16, 1, -76),
 		CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 3, ZIndex = 5001,
-	}, { create("UIListLayout", {Padding = UDim.new(0, 6)}) })
+	}, { create("UIListLayout", {Padding = UDim.new(0, 4)}) })
 end
 
 local exploitList = makeOptionList()
@@ -479,12 +501,12 @@ local function showCategory(category)
 end
 
 exploitTab = create("TextButton", {
-	Parent = panel, Position = UDim2.new(0, 8, 0, 40), Size = UDim2.new(0.5, -5, 0, 28),
+	Parent = panel, Position = UDim2.new(0, 8, 0, 36), Size = UDim2.new(0.5, -5, 0, 25),
 	BackgroundColor3 = ACCENT, Font = Enum.Font.GothamBold, TextSize = 11,
 	TextColor3 = ONTEXT, Text = "Exploit", ZIndex = 5002,
 }, {corner(7)})
 themesTab = create("TextButton", {
-	Parent = panel, Position = UDim2.new(0.5, 1, 0, 40), Size = UDim2.new(0.5, -9, 0, 28),
+	Parent = panel, Position = UDim2.new(0.5, 1, 0, 36), Size = UDim2.new(0.5, -9, 0, 25),
 	BackgroundColor3 = OFF, Font = Enum.Font.GothamBold, TextSize = 11,
 	TextColor3 = Color3.new(1, 1, 1), Text = "Temas", ZIndex = 5002,
 }, {corner(7)})
@@ -493,15 +515,15 @@ themesTab.Activated:Connect(function() showCategory("Temas") end)
 exploitList.Visible = true
 
 local function row(name, desc)
-	local f = create("Frame", {Parent = list, BackgroundColor3 = ITEM, Size = UDim2.new(1, -4, 0, 46), ZIndex = 5002}, {corner(8)})
+	local f = create("Frame", {Parent = list, BackgroundColor3 = ITEM, Size = UDim2.new(1, -4, 0, 40), ZIndex = 5002}, {corner(8)})
 	create("TextLabel", {
-		Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 10, 0, 5), Size = UDim2.new(1, -110, 0, 18),
-		Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.new(1, 1, 1),
+		Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 9, 0, 3), Size = UDim2.new(1, -108, 0, 16),
+		Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = Color3.new(1, 1, 1),
 		TextXAlignment = Enum.TextXAlignment.Left, Text = name, ZIndex = 5003,
 	})
 	create("TextLabel", {
-		Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 10, 0, 23), Size = UDim2.new(1, -110, 0, 16),
-		Font = Enum.Font.Gotham, TextSize = 10, TextColor3 = Color3.fromRGB(160, 160, 160),
+		Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 9, 0, 20), Size = UDim2.new(1, -108, 0, 14),
+		Font = Enum.Font.Gotham, TextSize = 9, TextColor3 = Color3.fromRGB(160, 160, 160),
 		TextXAlignment = Enum.TextXAlignment.Left, Text = desc, ZIndex = 5003,
 	})
 	return f
