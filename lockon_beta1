@@ -441,7 +441,7 @@ end)
 local panel = create("Frame", {
 	Parent = gui, Visible = false, BackgroundColor3 = BG,
 	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(300, 330), ZIndex = 5000,
+	Size = UDim2.fromOffset(300, 370), ZIndex = 5000,
 }, { corner(12), create("UIStroke", {Color = ACCENT, Thickness = 1.5, Transparency = 0.5}) })
 
 create("TextLabel", {
@@ -455,12 +455,42 @@ local closeBtn = create("TextButton", {
 	Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), Text = "×", ZIndex = 5001,
 })
 
-local list = create("ScrollingFrame", {
-	Parent = panel, BackgroundTransparency = 1, BorderSizePixel = 0,
-	Position = UDim2.new(0, 8, 0, 38), Size = UDim2.new(1, -16, 1, -46),
-	CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ScrollBarThickness = 3, ZIndex = 5001,
-}, { create("UIListLayout", {Padding = UDim.new(0, 6)}) })
+local function makeOptionList()
+	return create("ScrollingFrame", {
+		Parent = panel, Visible = false, BackgroundTransparency = 1, BorderSizePixel = 0,
+		Position = UDim2.new(0, 8, 0, 76), Size = UDim2.new(1, -16, 1, -84),
+		CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 3, ZIndex = 5001,
+	}, { create("UIListLayout", {Padding = UDim.new(0, 6)}) })
+end
+
+local exploitList = makeOptionList()
+local themesList = makeOptionList()
+local list = exploitList
+local exploitTab, themesTab
+
+local function showCategory(category)
+	local isExploit = category == "Exploit"
+	exploitList.Visible = isExploit
+	themesList.Visible = not isExploit
+	list = isExploit and exploitList or themesList
+	exploitTab.BackgroundColor3 = isExploit and ACCENT or OFF
+	themesTab.BackgroundColor3 = isExploit and OFF or ACCENT
+end
+
+exploitTab = create("TextButton", {
+	Parent = panel, Position = UDim2.new(0, 8, 0, 40), Size = UDim2.new(0.5, -5, 0, 28),
+	BackgroundColor3 = ACCENT, Font = Enum.Font.GothamBold, TextSize = 11,
+	TextColor3 = ONTEXT, Text = "Exploit", ZIndex = 5002,
+}, {corner(7)})
+themesTab = create("TextButton", {
+	Parent = panel, Position = UDim2.new(0.5, 1, 0, 40), Size = UDim2.new(0.5, -9, 0, 28),
+	BackgroundColor3 = OFF, Font = Enum.Font.GothamBold, TextSize = 11,
+	TextColor3 = Color3.new(1, 1, 1), Text = "Temas", ZIndex = 5002,
+}, {corner(7)})
+exploitTab.Activated:Connect(function() showCategory("Exploit") end)
+themesTab.Activated:Connect(function() showCategory("Temas") end)
+exploitList.Visible = true
 
 local function row(name, desc)
 	local f = create("Frame", {Parent = list, BackgroundColor3 = ITEM, Size = UDim2.new(1, -4, 0, 46), ZIndex = 5002}, {corner(8)})
@@ -549,6 +579,7 @@ local function addCycle(name, desc, key, options, onChange, labels)
 	return paint
 end
 
+list = themesList
 themeCyclePaint = addCycle("Tema", "Cor e estilo do menu", "Theme", THEME_ORDER, applyTheme, THEME_LABELS)
 
 do
@@ -576,6 +607,7 @@ do
 	end)
 end
 
+list = exploitList
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Ícone no alvo", "Hexágono no inimigo travado", "TargetIcon", refreshUI)
 addToggle("Destacar alvo", "Contorno no alvo travado", "Highlight", refreshUI)
