@@ -183,7 +183,11 @@ end
 
 local lockBtn = makeCircle("", 84, UDim2.new(1, -110, 0.5, -90))
 lockBtn.Text = ""
--- Cadeado minimalista dentro de um aro circular, como na referência.
+-- O botão fica sem preenchimento/contorno próprio: só o aro do ícone aparece.
+lockBtn.BackgroundTransparency = 1
+local buttonStroke = lockBtn:FindFirstChildOfClass("UIStroke")
+if buttonStroke then buttonStroke.Transparency = 1 end
+-- Cadeado minimalista dentro de um único aro circular, como na referência.
 -- Não há escudo atrás do cadeado.
 local lockRing = create("Frame", {
     Parent = lockBtn, BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -236,10 +240,12 @@ local function applyButtonStyle()
 	-- transparência (fundo, texto e contorno)
 	local t = Config.BtnTransp
 	for _, b in ipairs({lockBtn, swapBtn}) do
-		b.BackgroundTransparency = t
+		b.BackgroundTransparency = (b == lockBtn) and 1 or t
 		b.TextTransparency = t * 0.6
 		local stroke = b:FindFirstChildOfClass("UIStroke")
-		if stroke then stroke.Transparency = math.clamp(0.3 + t * 0.7, 0, 1) end
+		if stroke then
+			stroke.Transparency = (b == lockBtn) and 1 or math.clamp(0.3 + t * 0.7, 0, 1)
+		end
 	end
 
 	-- Faz o desenho do cadeado acompanhar a transparência configurada
@@ -311,7 +317,7 @@ local function refreshUI()
     local ringStroke = lockRing:FindFirstChildOfClass("UIStroke")
     if ringStroke then ringStroke.Color = lockColor end
     keyhole.TextColor3 = enabled and Color3.fromRGB(24, 25, 28) or BG
-    lockBtn.BackgroundColor3 = BG
+    lockBtn.BackgroundTransparency = 1
     highlight.Adornee = (enabled and Config.Highlight and target) and target.Character or nil
     local iconPart = (enabled and Config.TargetIcon and target and target.Character)
         and target.Character:FindFirstChild("HumanoidRootPart") or nil
