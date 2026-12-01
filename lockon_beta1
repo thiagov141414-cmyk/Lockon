@@ -181,67 +181,9 @@ local function makeCircle(text, size, pos)
 	}, { corner(size), create("UIStroke", {Color = ACCENT, Thickness = 2, Transparency = 0.3}) })
 end
 
-local lockBtn = makeCircle("", 84, UDim2.new(1, -110, 0.5, -90))
-lockBtn.Text = ""
-lockBtn.BackgroundTransparency = 1
-local buttonStroke = lockBtn:FindFirstChildOfClass("UIStroke")
-if buttonStroke then buttonStroke.Transparency = 1 end
-
--- Escudo desenhado com segmentos arredondados e cadeado central,
--- reproduzindo o ícone de referência sem círculo ou escudo de fundo.
-local shieldLines = {}
-local shieldPoints = {
-    {0.14, 0.22}, {0.50, 0.05}, {0.86, 0.22},
-    {0.86, 0.49}, {0.82, 0.65}, {0.70, 0.79},
-    {0.50, 0.95}, {0.30, 0.79}, {0.18, 0.65},
-    {0.14, 0.49}, {0.14, 0.22},
-}
-local function addShieldLine(a, b)
-    local dx, dy = b[1] - a[1], b[2] - a[2]
-    local length = math.sqrt(dx * dx + dy * dy)
-    local angle = math.deg(math.atan2(dy, dx))
-    local line = create("Frame", {
-        Parent = lockBtn, BorderSizePixel = 0,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale((a[1] + b[1]) / 2, (a[2] + b[2]) / 2),
-        Size = UDim2.fromScale(length, 0.045),
-        Rotation = angle, BackgroundColor3 = ACCENT,
-    }, {corner(10)})
-    table.insert(shieldLines, line)
-end
-for i = 1, #shieldPoints - 1 do
-    addShieldLine(shieldPoints[i], shieldPoints[i + 1])
-end
-
--- Arco superior do cadeado; o corpo cobre a parte inferior do arco.
-local lockShackle = create("Frame", {
-    Parent = lockBtn, BackgroundTransparency = 1, BorderSizePixel = 0,
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.40),
-    Size = UDim2.fromScale(0.30, 0.34),
-}, {
-    create("UICorner", {CornerRadius = UDim.new(0.5, 0)}),
-    create("UIStroke", {Thickness = 4, Color = ACCENT}),
-})
-local lockBody = create("Frame", {
-    Parent = lockBtn, BorderSizePixel = 0,
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.62),
-    Size = UDim2.fromScale(0.43, 0.37),
-    BackgroundColor3 = ACCENT,
-}, {corner(6)})
-
--- Buraco da fechadura em duas partes para formar o desenho de chave.
-local keyholeStem = create("Frame", {
-    Parent = lockBody, BorderSizePixel = 0,
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.62),
-    Size = UDim2.fromScale(0.12, 0.30),
-    BackgroundColor3 = BG,
-}, {corner(4)})
-local keyholeDot = create("Frame", {
-    Parent = lockBody, BorderSizePixel = 0,
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.34),
-    Size = UDim2.fromScale(0.24, 0.24),
-    BackgroundColor3 = BG,
-}, {create("UICorner", {CornerRadius = UDim.new(1, 0)})})
+local lockBtn = makeCircle("Lock off", 84, UDim2.new(1, -110, 0.5, -90))
+lockBtn.TextSize = 14
+lockBtn.BackgroundTransparency = 0.15
 local swapBtn = makeCircle("TROCAR", 64, UDim2.new(1, -100, 0.5, 15))
 swapBtn.TextSize = 12
 
@@ -252,7 +194,7 @@ local function applyButtonStyle()
 	local swapSize = math.floor(size * 0.76)
 	lockBtn.Size = UDim2.fromOffset(size, size)
 	swapBtn.Size = UDim2.fromOffset(swapSize, swapSize)
-	lockBtn.TextSize = 1
+	lockBtn.TextSize = 14
 	swapBtn.TextSize = math.max(8, math.floor(swapSize * 0.19))
 	-- mantém o botão TROCAR centralizado abaixo do LOCK
 	swapFollow.dx = (size - swapSize) / 2
@@ -264,28 +206,14 @@ local function applyButtonStyle()
 	-- transparência (fundo, texto e contorno)
 	local t = Config.BtnTransp
 	for _, b in ipairs({lockBtn, swapBtn}) do
-		b.BackgroundTransparency = (b == lockBtn) and 1 or t
+		b.BackgroundTransparency = t
 		b.TextTransparency = t * 0.6
 		local stroke = b:FindFirstChildOfClass("UIStroke")
 		if stroke then
-			stroke.Transparency = (b == lockBtn) and 1 or math.clamp(0.3 + t * 0.7, 0, 1)
+			stroke.Transparency = math.clamp(0.3 + t * 0.7, 0, 1)
 		end
 	end
 
-	-- Faz o desenho do cadeado acompanhar a transparência configurada
-	-- para o botão LOCK, em vez de permanecer opaco.
-	local iconTransparency = math.clamp(t, 0, 1)
-	local lineTransparency = math.clamp(0.3 + t * 0.7, 0, 1)
-	lockBody.BackgroundTransparency = iconTransparency
-	keyholeStem.BackgroundTransparency = iconTransparency
-	keyholeDot.BackgroundTransparency = iconTransparency
-	for _, line in ipairs(shieldLines) do
-		line.BackgroundTransparency = lineTransparency
-	end
-	local shackleStroke = lockShackle:FindFirstChildOfClass("UIStroke")
-	if shackleStroke then
-		shackleStroke.Transparency = lineTransparency
-	end
 end
 applyButtonStyle()
 
@@ -334,18 +262,9 @@ create("Frame", {
 pcall(function() iconGui.Parent = gui end)
 
 local function refreshUI()
-    -- Desativado: cadeado branco. Ativado: cadeado verde.
-    local lockColor = enabled and ACCENT or Color3.new(1, 1, 1)
-    local holeColor = enabled and Color3.fromRGB(24, 25, 28) or BG
-    lockBody.BackgroundColor3 = lockColor
-    keyholeStem.BackgroundColor3 = holeColor
-    keyholeDot.BackgroundColor3 = holeColor
-    for _, line in ipairs(shieldLines) do
-        line.BackgroundColor3 = lockColor
-    end
-    local shackleStroke = lockShackle:FindFirstChildOfClass("UIStroke")
-    if shackleStroke then shackleStroke.Color = lockColor end
-    lockBtn.BackgroundTransparency = 1
+    lockBtn.Text = enabled and "Lock on" or "Lock off"
+    lockBtn.TextColor3 = enabled and ACCENT or Color3.new(1, 1, 1)
+    lockBtn.BackgroundTransparency = 0.15
     highlight.Adornee = (enabled and Config.Highlight and target) and target.Character or nil
     local iconPart = (enabled and Config.TargetIcon and target and target.Character)
         and target.Character:FindFirstChild("HumanoidRootPart") or nil
