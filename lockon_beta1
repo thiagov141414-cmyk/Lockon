@@ -44,6 +44,8 @@ local Config = {
 	BtnSize = 84,
 	BtnTransp = 0.15,
 	TargetIcon = true,
+	IconSize = 96,
+	IconTransp = 0.1,
 	LockMode = "Camera", -- "Camera" = câmera trava no alvo | "Body" = personagem vira pro alvo, câmera livre
 }
 
@@ -261,6 +263,19 @@ create("Frame", {
 })
 pcall(function() iconGui.Parent = gui end)
 
+-- Ajustes independentes do marcador verde sobre o alvo
+local function applyTargetIconStyle()
+    local size = math.clamp(Config.IconSize, 40, 180)
+    local transparency = math.clamp(Config.IconTransp, 0, 0.9)
+    iconGui.Size = UDim2.fromOffset(size, size)
+    for _, obj in ipairs(iconGui:GetChildren()) do
+        if obj:IsA("Frame") then
+            obj.BackgroundTransparency = transparency
+        end
+    end
+end
+applyTargetIconStyle()
+
 local function refreshUI()
     lockBtn.Text = enabled and "Lock on" or "Lock off"
     lockBtn.TextColor3 = enabled and ACCENT or Color3.new(1, 1, 1)
@@ -454,6 +469,8 @@ addStepper("Suavidade", "Menor = mais suave", "Smooth", 0.05, 0.05, 1, "%.2f")
 addStepper("Distância", "Alcance máximo (studs)", "MaxDist", 20, 20, 500, "%d")
 addStepper("Tamanho dos botões", "Aumenta ou diminui LOCK/TROCAR", "BtnSize", 4, 48, 140, "%d", applyButtonStyle)
 addStepper("Transparência", "0 = sólido, 0.9 = quase invisível", "BtnTransp", 0.05, 0, 0.9, "%.2f", applyButtonStyle)
+addStepper("Tamanho do ícone verde", "Ajusta o hexágono sobre o alvo", "IconSize", 8, 40, 180, "%d", applyTargetIconStyle)
+addStepper("Transparência do ícone", "0 = sólido, 0.9 = quase invisível", "IconTransp", 0.05, 0, 0.9, "%.2f", applyTargetIconStyle)
 
 gearBtn.Activated:Connect(function() panel.Visible = not panel.Visible end)
 closeBtn.Activated:Connect(function() panel.Visible = false end)
