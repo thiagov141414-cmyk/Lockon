@@ -40,9 +40,11 @@ local Config = {
 	TargetIcon = true,
 	IconSize = 96,
 	IconTransp = 0.1,
-	IconSkin = "Padrao", -- Padrao, Mira, Garras, Tridente, OlhoSolar, QuatroOlhos, Bio, Imagem
+	IconSkin = "Mira", -- Mira ou OlhoSolar
 	IconSpin = true,
-	IconImageId = "",   -- ID do seu PNG transparente (usado na skin Imagem)
+	IntroEnabled = true,
+	SoundEnabled = true,
+	SoundId = "",   -- opcional: ID de um som seu (deixe vazio para usar o som de mira embutido)
 	Theme = "Verde",   -- Verde, Azul, Roxo, Vermelho, Rosa, Laranja, Ciano, Branco ou Custom
 	CustomR = 0,
 	CustomG = 255,
@@ -335,12 +337,9 @@ local SK_DRED  = Color3.fromRGB(150, 0, 0)
 local SK_WHITE = Color3.fromRGB(255, 255, 255)
 local SK_DARK  = Color3.fromRGB(25, 0, 0)
 
-local SKIN_ORDER = {"Padrao", "Mira", "Garras", "Tridente", "OlhoSolar", "QuatroOlhos", "Bio", "Imagem"}
-local SKIN_LABELS = {
-	Padrao = "Padrão", Mira = "Mira", Garras = "Garras", Tridente = "Tridente",
-	OlhoSolar = "Olho Solar", QuatroOlhos = "4 Olhos", Bio = "Bio", Imagem = "Imagem (ID)",
-}
-local SKIN_SPEED = {Padrao = 45, Mira = 30, Garras = 40, Tridente = 70, OlhoSolar = 25, QuatroOlhos = 20, Bio = 50, Imagem = 30}
+local SKIN_ORDER = {"Mira", "OlhoSolar"}
+local SKIN_LABELS = {Mira = "Mira", OlhoSolar = "Olho Solar"}
+local SKIN_SPEED = {Mira = 30, OlhoSolar = 25}
 
 local iconParts = {}   -- {f, x, y, rot, sp, kind, thick}
 local curSp = 1        -- multiplicador de giro da camada atual (0 = parada, -1 = sentido contrário)
@@ -468,14 +467,6 @@ end
 
 local SKINS = {}
 
--- Skin original: hexágono girando + losango
-SKINS.Padrao = function()
-	local pts = {}
-	for i = 0, 5 do local x, y = pol(39.6, 60 * i + 30); pts[#pts + 1] = {x, y} end
-	poly(pts, 3.1, ACCENT, true)
-	rect(0, 0, 10.4, 10.4, 45, ACCENT)
-end
-
 -- 16: mira
 SKINS.Mira = function()
 	curSp = 0
@@ -495,42 +486,6 @@ SKINS.Mira = function()
 	end
 end
 
--- 13: estrela com garras brancas
-SKINS.Garras = function()
-	curSp = 1
-	for _, a in ipairs({-90, 0, 90, 180}) do
-		local x, y = pol(8, a); taper(x, y, a, 42, 9, 0, SK_RED)
-	end
-	for _, a in ipairs({45, 135, 225, 315}) do
-		local x, y = pol(9, a); taper(x, y, a, 24, 5, 0, SK_RED)
-		arc(14, a - 25, a + 25, 1.6, SK_RED)
-	end
-	curSp = 0
-	dot(0, 0, 18, SK_DARK); ring(9.5, 1.6, SK_RED)
-	curSp = -1
-	for _, a in ipairs({45, 135, 225, 315}) do
-		local cx, cy = pol(35, a)
-		poly(loc(bez({-10, -11}, {-7, 7}, {10, 11}, 8), cx, cy, a), 2.2, SK_WHITE)
-		poly(loc(bez({-10, 11}, {-7, -7}, {10, -11}, 8), cx, cy, a), 2.2, SK_WHITE)
-	end
-end
-
--- 15: três setas
-SKINS.Tridente = function()
-	curSp = 1
-	for _, a in ipairs({-90, 30, 150}) do
-		taper(0, 0, a, 36, 13, 8, SK_RED)
-		local x, y = pol(26, a); taper(x, y, a, 25, 20, 0, SK_RED)
-	end
-	local pts = {}
-	for i = 0, 5 do local x, y = pol(14, 60 * i + 30); pts[#pts + 1] = {x, y} end
-	poly(pts, 2.6, SK_DARK, true)
-	dot(0, 0, 4, SK_DARK)
-	for _, a in ipairs({-90, 30, 150}) do
-		local x, y = pol(2, a); taper(x, y, a, 8, 3, 0, SK_DARK, 4)
-	end
-end
-
 -- 12: olho com 8 raios
 SKINS.OlhoSolar = function()
 	curSp = 1
@@ -546,53 +501,6 @@ SKINS.OlhoSolar = function()
 	ring(6.5, 2.2, SK_RED); dot(0, 0, 5, SK_RED)
 end
 
--- 14: quatro olhos com estrela
-SKINS.QuatroOlhos = function()
-	curSp = -1
-	for _, a in ipairs({0, 90, 180, 270}) do arc(31, a - 36, a + 36, 3.2, SK_DRED) end
-	curSp = 1
-	for _, a in ipairs({45, 135, 225, 315}) do
-		local up, dn = almond(4, 50, 22)
-		poly(loc(up, 0, 0, a), 2.2, SK_RED); poly(loc(dn, 0, 0, a), 2.2, SK_RED)
-		local cx, cy = pol(29, a)
-		local rp = {}
-		for k = 0, 12 do rp[#rp + 1] = {cx + 5.2 * math.cos(rad(k * 30)), cy + 5.2 * math.sin(rad(k * 30))} end
-		poly(rp, 1.2, SK_RED)
-		for _, b in ipairs({a, a + 90, a + 180, a - 90}) do taper(cx, cy, b, 4, 3, 0, SK_RED, 3) end
-	end
-	for _, b in ipairs({0, 90, 180, 270}) do taper(0, 0, b, 5, 3, 0, SK_RED, 3) end
-end
-
--- 11: símbolo bio
-SKINS.Bio = function()
-	curSp = 1
-	for _, a in ipairs({-90, 30, 150}) do
-		arc(38, a - 30, a + 30, 5.5, SK_RED)
-		arc(33, a - 26, a + 26, 1.2, SK_WHITE)
-		local pts = {{20, -14}, {28, -20}, {38, -14}}
-		local mir = {{20, 14}, {28, 20}, {38, 14}}
-		poly(loc(pts, 0, 0, a), 1.2, SK_WHITE); poly(loc(mir, 0, 0, a), 1.2, SK_WHITE)
-		poly(loc({{8, 0}, {20, -14}}, 0, 0, a), 1.2, SK_WHITE)
-		poly(loc({{8, 0}, {20, 14}}, 0, 0, a), 1.2, SK_WHITE)
-		local x, y = pol(24, a); dot(x, y, 5, SK_RED)
-	end
-	curSp = 0
-	ring(7, 1.4, SK_WHITE); dot(0, 0, 4, SK_RED)
-end
-
--- Sua própria imagem (PNG com fundo transparente enviado ao Roblox)
-SKINS.Imagem = function()
-	curSp = 1
-	local id = tostring(Config.IconImageId or ""):gsub("%D", "")
-	if id == "" then SKINS.Padrao() return end
-	local img = create("ImageLabel", {
-		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
-		Image = "rbxassetid://" .. id,
-	})
-	addPart(img, 0, 0, 0, "img")
-end
-
 local function applyTargetIconStyle()
 	local size = math.clamp(Config.IconSize, 40, 180)
 	local transparency = math.clamp(Config.IconTransp, 0, 0.9)
@@ -603,8 +511,6 @@ local function applyTargetIconStyle()
 		elseif p.kind == "ring" then
 			local st = p.f:FindFirstChildOfClass("UIStroke")
 			if st then st.Transparency = transparency; st.Thickness = math.max(1, p.thick * size / 100) end
-		elseif p.kind == "img" then
-			p.f.ImageTransparency = transparency
 		end
 	end
 end
@@ -612,7 +518,7 @@ end
 local function buildSkin()
 	clearSkin()
 	curSp = 1
-	local fn = SKINS[Config.IconSkin] or SKINS.Padrao
+	local fn = SKINS[Config.IconSkin] or SKINS.Mira
 	fn()
 	applyTargetIconStyle()
 end
@@ -649,12 +555,88 @@ local function refreshUI()
     iconGui.Enabled = iconPart ~= nil
 end
 
+-- ============================================================================
+-- Som de alerta de mira (estilo jato: um apito curto e agudo ao travar)
+-- Gerado por código: não precisa de ID nem de upload. Precisa de writefile + getcustomasset.
+-- ============================================================================
+local SoundService = game:GetService("SoundService")
+local lockSounds = {}
+
+local function tone(t, f)
+	return (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(2 * math.pi * 3 * f * t)) / 1.3
+end
+local function gate(t, a, b, att, rel)
+	if t < a or t > b then return 0 end
+	return math.min((t - a) / (att or 0.004), 1) * math.min((b - t) / (rel or 0.02), 1)
+end
+
+-- Apito curto e agudo (estilo alerta de jato)
+local function lockFn(t)
+	return gate(t, 0, 0.32, 0.005, 0.12) * tone(t, 2800) * 0.7
+end
+local function swapFn(t)
+	return gate(t, 0, 0.12, 0.004, 0.05) * tone(t, 2800) * 0.6
+end
+
+local function buildWav(dur, fn)
+	local SR = 22050
+	local N = math.floor(SR * dur)
+	local bytes = table.create(N)
+	for i = 0, N - 1 do
+		local v = math.clamp(fn(i / SR), -1, 1)
+		local s = math.floor(v * 32767)
+		if s < 0 then s = s + 65536 end
+		bytes[i + 1] = string.char(s % 256, math.floor(s / 256))
+	end
+	local function le(n, size)
+		local out = {}
+		for k = 1, size do out[k] = string.char(n % 256); n = math.floor(n / 256) end
+		return table.concat(out)
+	end
+	local dataLen = N * 2
+	return "RIFF" .. le(36 + dataLen, 4) .. "WAVE" .. "fmt " .. le(16, 4) .. le(1, 2) .. le(1, 2)
+		.. le(SR, 4) .. le(SR * 2, 4) .. le(2, 2) .. le(16, 2) .. "data" .. le(dataLen, 4)
+		.. table.concat(bytes)
+end
+
+local function makeSound(name, file, dur, fn, volume)
+	pcall(function()
+		local s = Instance.new("Sound")
+		s.Name = name
+		s.Volume = volume
+		s.Parent = SoundService
+		lockSounds[name] = s
+		local custom = tostring(Config.SoundId or ""):gsub("%D", "")
+		if custom ~= "" and name == "lock" then
+			s.SoundId = "rbxassetid://" .. custom
+		elseif writefile and getcustomasset then
+			if makefolder and isfolder and not isfolder(ConfigFolder) then makefolder(ConfigFolder) end
+			local path = ConfigFolder .. "/" .. file
+			if not (isfile and isfile(path)) then writefile(path, buildWav(dur, fn)) end
+			s.SoundId = getcustomasset(path)
+		end
+	end)
+end
+
+makeSound("lock", "lock_v3.wav", 0.32, lockFn, 0.7)
+makeSound("swap", "swap_v3.wav", 0.12, swapFn, 0.6)
+
+local function playLockSound(kind)
+	if not Config.SoundEnabled then return end
+	local s = lockSounds[kind or "lock"]
+	if not s or s.SoundId == "" then return end
+	pcall(function()
+		s.TimePosition = 0
+		s:Play()
+	end)
+end
+
 local function setEnabled(state)
 	if state then
 		local c = getCandidates()
 		target = c[1] and c[1].plr or nil
 		enabled = target ~= nil
-		if not enabled then notify("Lock-On", "Nenhum alvo no alcance", 2) end
+		if not enabled then notify("Lock-On", "Nenhum alvo no alcance", 2) else playLockSound() end
 	else
 		enabled, target = false, nil
 		restoreRotate()
@@ -702,6 +684,7 @@ swapBtn.Activated:Connect(function()
 		if v.plr == target then
 			target = c[(i % #c) + 1].plr
 			refreshUI()
+			playLockSound("swap")
 			return
 		end
 	end
@@ -887,22 +870,6 @@ list = themesList
 addToggle("Ícone no alvo", "Marcador no inimigo travado", "TargetIcon", refreshUI)
 addCycle("Skin do ícone", "Visual do marcador no alvo", "IconSkin", SKIN_ORDER, buildSkin, SKIN_LABELS)
 addToggle("Girar ícone", "Animação de giro do marcador", "IconSpin", function() updateIconSpin(iconAngle()) end)
-do
-	local f = row("ID da imagem", "Skin 'Imagem (ID)': PNG transparente")
-	local idBox = create("TextBox", {
-		Parent = f, Position = UDim2.new(1, -106, 0.5, -12), Size = UDim2.fromOffset(96, 24),
-		BackgroundColor3 = OFF, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = Color3.new(1, 1, 1),
-		PlaceholderText = "rbxassetid", PlaceholderColor3 = Color3.fromRGB(140, 140, 140),
-		ClearTextOnFocus = false, Text = tostring(Config.IconImageId or ""), ZIndex = 5003,
-	}, {corner(6)})
-	idBox.FocusLost:Connect(function()
-		local s = idBox.Text:gsub("%D", "")
-		Config.IconImageId = s
-		idBox.Text = s
-		saveConfig()
-		if Config.IconSkin == "Imagem" then buildSkin() end
-	end)
-end
 addToggle("Destacar alvo", "Contorno no alvo travado", "Highlight", refreshUI)
 themeCyclePaint = addCycle("Tema", "Cor e estilo do menu", "Theme", THEME_ORDER, applyTheme, THEME_LABELS)
 
@@ -940,6 +907,8 @@ addStepper("Suavidade", "Menor = mais suave", "Smooth", 0.05, 0.05, 1, "%.2f")
 addStepper("Distância", "Alcance máximo (studs)", "MaxDist", 20, 20, 500, "%d")
 list = hudList
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
+addToggle("Abertura", "Animação ao executar o script", "IntroEnabled")
+addToggle("Som de mira", "Apito de jato ao travar", "SoundEnabled")
 addStepper("Tamanho dos botões", "Aumenta ou diminui LOCK/TROCAR", "BtnSize", 4, 48, 140, "%d", applyButtonStyle)
 addStepper("Transparência", "0 = sólido, 0.9 = quase invisível", "BtnTransp", 0.05, 0, 0.9, "%.2f", applyButtonStyle)
 addStepper("Tamanho do ícone do alvo", "Ajusta o marcador sobre o alvo", "IconSize", 8, 40, 180, "%d", applyTargetIconStyle)
@@ -996,4 +965,72 @@ RunService:BindToRenderStep("LockOnCamera", Enum.RenderPriority.Camera.Value + 1
 	end
 end)
 
-notify("Lock-On", "✅ Carregado! Toque em LOCK para travar", 4)
+-- Abertura ao executar o script
+local function playIntro()
+	if not Config.IntroEnabled then return end
+	task.spawn(function()
+		pcall(function()
+			local holder = create("Frame", {
+				Name = "Intro", Parent = gui, BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1), ZIndex = 9000,
+			})
+			local dim = create("Frame", {
+				Parent = holder, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1,
+				BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 9000,
+			})
+			local ringStroke = create("UIStroke", {Color = ACCENT, Thickness = 3, Transparency = 0})
+			local ring = create("Frame", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, ZIndex = 9001,
+			}, { create("UICorner", {CornerRadius = UDim.new(0.5, 0)}), ringStroke })
+			local title = create("TextLabel", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(320, 50), BackgroundTransparency = 1, Text = "LOCK-ON",
+				Font = Enum.Font.GothamBlack, TextSize = 40, TextColor3 = Color3.new(1, 1, 1),
+				MaxVisibleGraphemes = 0, ZIndex = 9002,
+			})
+			local line = create("Frame", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 30),
+				Size = UDim2.fromOffset(0, 3), BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 9002,
+			}, { create("UICorner", {CornerRadius = UDim.new(1, 0)}) })
+			local sub = create("TextLabel", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40),
+				Size = UDim2.fromOffset(320, 20), BackgroundTransparency = 1, Text = "Mobile  •  beta 2",
+				Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = ACCENT, TextTransparency = 1, ZIndex = 9002,
+			})
+
+			local function tw(obj, time, props, style)
+				local t = TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+				t:Play()
+				return t
+			end
+
+			tw(dim, 0.3, {BackgroundTransparency = 0.45})
+			tw(ring, 0.7, {Size = UDim2.fromOffset(190, 190)}, Enum.EasingStyle.Back)
+			task.wait(0.35)
+			for i = 1, #title.Text do
+				title.MaxVisibleGraphemes = i
+				task.wait(0.06)
+			end
+			tw(line, 0.45, {Size = UDim2.fromOffset(230, 3)})
+			task.wait(0.2)
+			tw(sub, 0.4, {TextTransparency = 0})
+			task.wait(1.0)
+
+			-- saída: tudo some e o anel se expande
+			tw(ring, 0.5, {Size = UDim2.fromOffset(420, 420)})
+			tw(ringStroke, 0.5, {Transparency = 1})
+			tw(dim, 0.5, {BackgroundTransparency = 1})
+			tw(title, 0.5, {TextTransparency = 1})
+			tw(sub, 0.5, {TextTransparency = 1})
+			tw(line, 0.5, {BackgroundTransparency = 1})
+			task.wait(0.6)
+			holder:Destroy()
+		end)
+	end)
+end
+
+playIntro()
+task.delay(Config.IntroEnabled and 3.2 or 0, function()
+	notify("Lock-On", "✅ Carregado! Toque em LOCK para travar", 4)
+end)
