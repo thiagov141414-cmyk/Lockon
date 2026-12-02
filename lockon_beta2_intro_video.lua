@@ -43,7 +43,7 @@ local Config = {
 	IconSkin = "Mira", -- Mira ou OlhoSolar
 	IconSpin = true,
 	IntroEnabled = true,
-	IntroVideoId = "", -- coloque aqui o ID do vídeo enviado para o Roblox, ex: "rbxassetid://123456789"
+	IntroVideoId = "", -- não é necessário para a abertura animada
 	SoundEnabled = true,
 	SoundId = "",   -- opcional: ID de um som seu (deixe vazio para usar o som de mira embutido)
 	Theme = "Verde",   -- Verde, Azul, Roxo, Vermelho, Rosa, Laranja, Ciano, Branco ou Custom
@@ -970,117 +970,114 @@ end)
 local function playIntro()
 	if not Config.IntroEnabled then return end
 
-	-- Se um vídeo do Roblox estiver configurado, ele substitui a abertura animada.
-	-- O MP4 precisa ser enviado como asset de vídeo ao Roblox; um arquivo local/TikTok não toca direto pelo script.
-	if Config.IntroVideoId and tostring(Config.IntroVideoId) ~= "" then
-		task.spawn(function()
-			local holder
-			pcall(function()
-				holder = create("Frame", {
-					Name = "IntroVideo", Parent = gui, BackgroundColor3 = Color3.new(0, 0, 0),
-					BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 9000,
-				})
-				local videoId = tostring(Config.IntroVideoId)
-				if not string.find(videoId, "rbxassetid://", 1, true) then
-					videoId = "rbxassetid://" .. videoId
-				end
-				local video = create("VideoFrame", {
-					Name = "OpeningVideo", Parent = holder, BackgroundTransparency = 1,
-					BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0, 0),
-					Video = videoId, Looped = false, Volume = 1, ZIndex = 9001,
-				})
-				local started = false
-				local loadedConnection
-				local function startVideo()
-					if started then return end
-					started = true
-					if loadedConnection then loadedConnection:Disconnect() end
-					video:Play()
-				end
-				loadedConnection = video.Loaded:Connect(startVideo)
-				if video.IsLoaded then startVideo() end
-
-				-- Remove a abertura após 12 segundos, mesmo se o vídeo for mais longo.
-				task.delay(12, function()
-					if holder and holder.Parent then
-						pcall(function() video:Pause(); video.Video = "" end)
-						holder:Destroy()
-					end
-				end)
-				-- Evita deixar uma tela preta se o asset não carregar.
-				task.delay(8, function()
-					if not started and holder and holder.Parent then
-						holder:Destroy()
-					end
-				end)
-			end)
-		end)
-		return
-	end
-
+	-- Abertura cinematográfica feita inteiramente com UI (não precisa de vídeo/Robux).
 	task.spawn(function()
 		pcall(function()
+			local introStartedAt = os.clock()
 			local holder = create("Frame", {
-				Name = "Intro", Parent = gui, BackgroundTransparency = 1,
-				Size = UDim2.fromScale(1, 1), ZIndex = 9000,
-			})
-			local dim = create("Frame", {
-				Parent = holder, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1,
+				Name = "LockOnCinematicIntro", Parent = gui,
+				BackgroundColor3 = Color3.fromRGB(3, 6, 12), BackgroundTransparency = 1,
 				BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 9000,
 			})
-			local ringStroke = create("UIStroke", {Color = ACCENT, Thickness = 3, Transparency = 0})
-			local ring = create("Frame", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, ZIndex = 9001,
-			}, { create("UICorner", {CornerRadius = UDim.new(0.5, 0)}), ringStroke })
-			local title = create("TextLabel", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(320, 50), BackgroundTransparency = 1, Text = "LOCK-ON",
-				Font = Enum.Font.GothamBlack, TextSize = 40, TextColor3 = Color3.new(1, 1, 1),
-				MaxVisibleGraphemes = 0, ZIndex = 9002,
-			})
-			local line = create("Frame", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 30),
-				Size = UDim2.fromOffset(0, 3), BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 9002,
-			}, { create("UICorner", {CornerRadius = UDim.new(1, 0)}) })
-			local sub = create("TextLabel", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40),
-				Size = UDim2.fromOffset(320, 20), BackgroundTransparency = 1, Text = "Mobile  •  beta 2",
-				Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = ACCENT, TextTransparency = 1, ZIndex = 9002,
-			})
-
-			local function tw(obj, time, props, style)
-				local t = TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
-				t:Play()
-				return t
+			local function tw(obj, time, props, style, direction)
+				local tween = TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out), props)
+				tween:Play()
+				return tween
 			end
+			local dim = create("Frame", {
+				Parent = holder, BackgroundColor3 = Color3.fromRGB(3, 6, 12), BackgroundTransparency = 1,
+				BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 9000,
+			})
+			local glow = create("Frame", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(12, 12), BackgroundColor3 = ACCENT, BackgroundTransparency = 0.82,
+				BorderSizePixel = 0, ZIndex = 9001,
+			}, {create("UICorner", {CornerRadius = UDim.new(1, 0)})})
+			local rings = {}
+			for index = 1, 3 do
+				local stroke = create("UIStroke", {Color = ACCENT, Thickness = index == 1 and 2 or 1, Transparency = index * 0.18})
+				local ring = create("Frame", {
+					Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, ZIndex = 9002,
+				}, {create("UICorner", {CornerRadius = UDim.new(1, 0)}), stroke})
+				table.insert(rings, {frame = ring, stroke = stroke})
+			end
+			local topLine = create("Frame", {
+				Parent = holder, Position = UDim2.new(0, 0, 0.22, 0), Size = UDim2.new(0, 0, 0, 2),
+				BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 9003,
+			})
+			local bottomLine = create("Frame", {
+				Parent = holder, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 0.78, 0),
+				Size = UDim2.new(0, 0, 0, 2), BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 9003,
+			})
+			local title = create("TextLabel", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48),
+				Size = UDim2.new(0.9, 0, 0, 64), BackgroundTransparency = 1, Text = "LOCK-ON",
+				Font = Enum.Font.GothamBlack, TextSize = 42, TextColor3 = Color3.new(1, 1, 1),
+				TextTransparency = 1, MaxVisibleGraphemes = 0, ZIndex = 9005,
+			})
+			local subtitle = create("TextLabel", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.54, 0),
+				Size = UDim2.new(0.9, 0, 0, 24), BackgroundTransparency = 1,
+				Text = "MOBILE  •  TARGET SYSTEM", Font = Enum.Font.GothamBold, TextSize = 12,
+				TextColor3 = ACCENT, TextTransparency = 1, ZIndex = 9005,
+			})
+			local status = create("TextLabel", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.72, 0),
+				Size = UDim2.new(0.8, 0, 0, 18), BackgroundTransparency = 1,
+				Text = "INITIALIZING...", Font = Enum.Font.Code, TextSize = 11,
+				TextColor3 = Color3.fromRGB(180, 190, 205), TextTransparency = 1, ZIndex = 9005,
+			})
 
-			tw(dim, 0.3, {BackgroundTransparency = 0.45})
-			tw(ring, 0.7, {Size = UDim2.fromOffset(190, 190)}, Enum.EasingStyle.Back)
-			task.wait(0.35)
+			tw(dim, 0.7, {BackgroundTransparency = 0.05})
+			tw(glow, 1.2, {Size = UDim2.fromOffset(300, 300), BackgroundTransparency = 0.94})
+			for i, data in ipairs(rings) do
+				tw(data.frame, 1.1 + i * 0.18, {Size = UDim2.fromOffset(170 + i * 65, 170 + i * 65)}, Enum.EasingStyle.Back)
+			end
+			tw(topLine, 0.8, {Size = UDim2.new(1, 0, 0, 2)})
+			tw(bottomLine, 0.8, {Size = UDim2.new(1, 0, 0, 2)})
+			task.wait(0.8)
+			tw(title, 0.5, {TextTransparency = 0})
 			for i = 1, #title.Text do
 				title.MaxVisibleGraphemes = i
-				task.wait(0.06)
+				task.wait(0.055)
 			end
-			tw(line, 0.45, {Size = UDim2.fromOffset(230, 3)})
-			task.wait(0.2)
-			tw(sub, 0.4, {TextTransparency = 0})
-			task.wait(1.0)
-
-			-- saída: tudo some e o anel se expande
-			tw(ring, 0.5, {Size = UDim2.fromOffset(420, 420)})
-			tw(ringStroke, 0.5, {Transparency = 1})
-			tw(dim, 0.5, {BackgroundTransparency = 1})
-			tw(title, 0.5, {TextTransparency = 1})
-			tw(sub, 0.5, {TextTransparency = 1})
-			tw(line, 0.5, {BackgroundTransparency = 1})
-			task.wait(0.6)
-			holder:Destroy()
+			tw(subtitle, 0.55, {TextTransparency = 0})
+			tw(status, 0.55, {TextTransparency = 0})
+			task.wait(0.8)
+			status.Text = "LOCK SYSTEM ONLINE"
+			-- Mantém a tela em movimento com pulsos de radar por alguns segundos.
+			for pulse = 1, 5 do
+				if not holder.Parent then return end
+				local ringData = rings[((pulse - 1) % #rings) + 1]
+				ringData.frame.Size = UDim2.fromOffset(110, 110)
+				ringData.stroke.Transparency = 0.12
+				tw(ringData.frame, 0.85, {Size = UDim2.fromOffset(470, 470)})
+				tw(ringData.stroke, 0.85, {Transparency = 1})
+				tw(glow, 0.4, {BackgroundTransparency = 0.72})
+				task.wait(0.42)
+				tw(glow, 0.4, {BackgroundTransparency = 0.94})
+				if pulse == 2 then status.Text = "SCANNING TARGETS..." end
+				if pulse == 4 then status.Text = "READY" end
+				task.wait(0.58)
+			end
+			-- Segura a abertura até completar 12 segundos desde a ativação.
+			task.wait(math.max(0, 12 - (os.clock() - introStartedAt) - 0.95))
+			-- Fecha com um flash e libera o menu ao completar 12 segundos.
+			tw(dim, 0.45, {BackgroundTransparency = 1})
+			tw(title, 0.35, {TextTransparency = 1, TextSize = 48})
+			tw(subtitle, 0.3, {TextTransparency = 1})
+			tw(status, 0.3, {TextTransparency = 1})
+			tw(topLine, 0.35, {BackgroundTransparency = 1})
+			tw(bottomLine, 0.35, {BackgroundTransparency = 1})
+			for _, data in ipairs(rings) do tw(data.stroke, 0.35, {Transparency = 1}) end
+			task.wait(0.5)
+			if holder and holder.Parent then holder:Destroy() end
 		end)
 	end)
 end
 
 playIntro()
-task.delay(Config.IntroEnabled and ((Config.IntroVideoId and tostring(Config.IntroVideoId) ~= "") and 12 or 3.2) or 0, function()
+task.delay(Config.IntroEnabled and 12 or 0, function()
 	notify("Lock-On", "✅ Carregado! Toque em LOCK para travar", 4)
 end)
