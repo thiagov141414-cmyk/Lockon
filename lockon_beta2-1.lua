@@ -44,7 +44,7 @@ local Config = {
 	IconSpin = true,
 	IntroEnabled = true,
 	WallWalk = false,
-	IntroVideo = true,   -- vídeo de abertura (12s) com áudio; precisa do intro.webm no GitHub
+	IntroVideo = true,   -- vídeo de abertura (5s) com áudio; precisa do intro.webm no GitHub
 	IntroVideoUrl = "https://raw.githubusercontent.com/thiagov141414-cmyk/Lockon/main/intro.webm",
 	SoundEnabled = true,
 	SoundId = "",   -- opcional: ID de um som seu (deixe vazio para usar o som de mira embutido)
@@ -1030,7 +1030,7 @@ addStepper("Distância", "Alcance máximo (studs)", "MaxDist", 20, 20, 500, "%d"
 list = hudList
 addToggle("Notificações", "Mostrar alertas na tela", "NotifyEnabled")
 addToggle("Abertura", "Animação ao executar o script", "IntroEnabled")
-addToggle("Abertura em vídeo", "Vídeo de 12s ao executar", "IntroVideo")
+addToggle("Abertura em vídeo", "Vídeo de 5s ao executar", "IntroVideo")
 addToggle("Andar nas paredes", "Ande contra a parede para subir", "WallWalk", wallToggleChanged)
 addToggle("Som de mira", "Apito de jato ao travar", "SoundEnabled")
 addStepper("Tamanho dos botões", "Aumenta ou diminui LOCK/TROCAR", "BtnSize", 4, 48, 140, "%d", applyButtonStyle)
@@ -1158,7 +1158,7 @@ end
 
 -- Vídeo de abertura com áudio (baixa o intro.webm do GitHub na 1ª vez e guarda na pasta LockOn)
 local function playVideoIntro()
-	local path = ConfigFolder .. "/intro_v1.webm"
+	local path = ConfigFolder .. "/intro_v2.webm"
 	if not (isfile and isfile(path)) then
 		local url = tostring(Config.IntroVideoUrl or "")
 		if url == "" then return false end
@@ -1199,7 +1199,7 @@ local function playVideoIntro()
 
 	video:Play()
 	local t1 = os.clock()
-	while not ended and not skipped and os.clock() - t1 < 12.2 do task.wait(0.1) end
+	while not ended and not skipped and os.clock() - t1 < 5.2 do task.wait(0.1) end
 	pcall(function() video:Pause() end)
 	holder:Destroy()
 	return true
