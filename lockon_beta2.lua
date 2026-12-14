@@ -43,6 +43,8 @@ local Config = {
 	IconSkin = "Mira", -- Mira ou OlhoSolar
 	IconSpin = true,
 	IntroEnabled = true,
+	IntroSoundId = "124218987855701", -- áudio da abertura (deixe vazio para sem áudio)
+	SharinganImageId = "",            -- opcional: ID de imagem sua (vazio = usa o sharingan embutido)
 	SoundEnabled = true,
 	SoundId = "",   -- opcional: ID de um som seu (deixe vazio para usar o som de mira embutido)
 	Theme = "Verde",   -- Verde, Azul, Roxo, Vermelho, Rosa, Laranja, Ciano, Branco ou Custom
@@ -965,6 +967,44 @@ RunService:BindToRenderStep("LockOnCamera", Enum.RenderPriority.Camera.Value + 1
 	end
 end)
 
+-- Sharingan da abertura (PNG embutido em base64; só precisa de writefile + getcustomasset)
+local SHARINGAN_B64 = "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"
+
+local function b64decode(data)
+	local chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local lookup = {}
+	for i = 1, #chars do lookup[chars:byte(i)] = i - 1 end
+	local out, n, val, bits = {}, 0, 0, 0
+	for i = 1, #data do
+		local v = lookup[data:byte(i)]
+		if v then
+			val = val * 64 + v
+			bits = bits + 6
+			if bits >= 8 then
+				bits = bits - 8
+				local byte = math.floor(val / 2 ^ bits) % 256
+				n = n + 1
+				out[n] = string.char(byte)
+				val = val % (2 ^ bits)
+			end
+		end
+	end
+	return table.concat(out)
+end
+
+local function getSharinganImage()
+	local custom = tostring(Config.SharinganImageId or ""):gsub("%D", "")
+	if custom ~= "" then return "rbxassetid://" .. custom end
+	local ok, result = pcall(function()
+		if not (writefile and getcustomasset) then return nil end
+		if makefolder and isfolder and not isfolder(ConfigFolder) then makefolder(ConfigFolder) end
+		local path = ConfigFolder .. "/sharingan_v1.png"
+		if not (isfile and isfile(path)) then writefile(path, b64decode(SHARINGAN_B64)) end
+		return getcustomasset(path)
+	end)
+	return ok and result or nil
+end
+
 -- Abertura ao executar o script
 local function playIntro()
 	if not Config.IntroEnabled then return end
@@ -978,23 +1018,38 @@ local function playIntro()
 				Parent = holder, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1,
 				BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 9000,
 			})
-			local ringStroke = create("UIStroke", {Color = ACCENT, Thickness = 3, Transparency = 0})
-			local ring = create("Frame", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			local sharingan = create("ImageLabel", {
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -45),
 				Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, ZIndex = 9001,
-			}, { create("UICorner", {CornerRadius = UDim.new(0.5, 0)}), ringStroke })
+				Image = getSharinganImage() or "", ImageTransparency = 0,
+			})
+
+			-- áudio da abertura
+			local introSnd
+			local sndId = tostring(Config.IntroSoundId or ""):gsub("%D", "")
+			if sndId ~= "" then
+				pcall(function()
+					introSnd = Instance.new("Sound")
+					introSnd.Name = "LockOnIntro"
+					introSnd.SoundId = "rbxassetid://" .. sndId
+					introSnd.Volume = 1
+					introSnd.Parent = SoundService
+					introSnd.Ended:Connect(function() introSnd:Destroy() end)
+					introSnd:Play()
+				end)
+			end
 			local title = create("TextLabel", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 65),
 				Size = UDim2.fromOffset(320, 50), BackgroundTransparency = 1, Text = "LOCK-ON",
 				Font = Enum.Font.GothamBlack, TextSize = 40, TextColor3 = Color3.new(1, 1, 1),
 				MaxVisibleGraphemes = 0, ZIndex = 9002,
 			})
 			local line = create("Frame", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 30),
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 95),
 				Size = UDim2.fromOffset(0, 3), BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 9002,
 			}, { create("UICorner", {CornerRadius = UDim.new(1, 0)}) })
 			local sub = create("TextLabel", {
-				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40),
+				Parent = holder, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 105),
 				Size = UDim2.fromOffset(320, 20), BackgroundTransparency = 1, Text = "Mobile  •  beta 2",
 				Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = ACCENT, TextTransparency = 1, ZIndex = 9002,
 			})
@@ -1006,7 +1061,9 @@ local function playIntro()
 			end
 
 			tw(dim, 0.3, {BackgroundTransparency = 0.45})
-			tw(ring, 0.7, {Size = UDim2.fromOffset(190, 190)}, Enum.EasingStyle.Back)
+			tw(sharingan, 0.6, {Size = UDim2.fromOffset(150, 150)}, Enum.EasingStyle.Back)
+			-- gira durante toda a abertura
+			TweenService:Create(sharingan, TweenInfo.new(2.0, Enum.EasingStyle.Linear), {Rotation = 720}):Play()
 			task.wait(0.3)
 			for i = 1, #title.Text do
 				title.MaxVisibleGraphemes = i
@@ -1018,8 +1075,7 @@ local function playIntro()
 			task.wait(0.73)
 
 			-- saída: tudo some e o anel se expande
-			tw(ring, 0.5, {Size = UDim2.fromOffset(420, 420)})
-			tw(ringStroke, 0.5, {Transparency = 1})
+			tw(sharingan, 0.5, {Size = UDim2.fromOffset(260, 260), ImageTransparency = 1})
 			tw(dim, 0.5, {BackgroundTransparency = 1})
 			tw(title, 0.5, {TextTransparency = 1})
 			tw(sub, 0.5, {TextTransparency = 1})
